@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Environnements virtuels / uv
+.venv/
+.uv/
+
+# Données dérivées (data/raw reste versionné — artefacts fournis, immuables)
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+*.parquet
+
+# Modèles sérialisés (régénérables depuis le notebook)
+models/*.joblib
+models/*.pkl
+
+# Artefacts de runs (MLflow / Optuna) — régénérables
+artifacts/*
+!artifacts/.gitkeep
+mlruns/
+
+# Notebooks
+.ipynb_checkpoints/
+notebooks/*.html
+notebooks/bac_a_sable/*.ipynb
+
+# Outillage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

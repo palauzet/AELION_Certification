@@ -1,0 +1,76 @@
+[project]
+name = "saas-churn"
+version = "0.1.0"
+description = "Étude de cas certification IA — Cas d'usage 01 : résiliation client SaaS (churn) + valeur vie client"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = { text = "Proprietary" }
+authors = [{ name = "Patrick Alauzet" }]
+
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=2.1",
+    "scipy>=1.14",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "pyarrow>=17.0",          # jeux préparés au format parquet (data/processed)
+    "python-dotenv>=1.0",
+    "xgboost>=2.1",           # gradient boosting — modèle candidat (C4/C5)
+    "optuna>=4.0",            # optimisation d'hyperparamètres (C5)
+    "shap>=0.46",             # lecture explicable des facteurs de churn (C5/C8)
+    "numba>=0.61",            # forcé : shap tire une vieille borne basse de numba
+                              # incompatible Python 3.13 sans ce plancher explicite
+    "mlflow>=2.15",           # tracking des runs & suivi en production (C6/C9)
+    "fastapi>=0.115",         # esquisse d'API de scoring (C6)
+    "uvicorn[standard]>=0.30",
+]
+
+# [project.scripts] — à activer quand les modules exposeront un `main()`.
+# churn-prepare = "saas_churn.data.features:main"
+# churn-train   = "saas_churn.ml.training:main"
+# churn-tune    = "saas_churn.ml.tuning:main"
+# churn-explain = "saas_churn.ml.explain:main"
+# churn-serve   = "saas_churn.serving.app:main"
+
+[dependency-groups]
+dev = [
+    "jupyterlab>=4.2",
+    "ipykernel>=6.29",
+    "pytest>=8.3",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/saas_churn"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# `Depends(...)` en valeur par défaut est l'idiome FastAPI standard, pas un bug (B008).
+"src/saas_churn/serving/app.py" = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.mypy]
+python_version = "3.13"
+packages = ["saas_churn"]
+ignore_missing_imports = true
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "basic"
+reportPrivateImportUsage = false
