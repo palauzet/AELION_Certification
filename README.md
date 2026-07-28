@@ -8,21 +8,21 @@ Certification « Concevoir et implémenter une solution d'intelligence artificie
 
 ## Livrables
 
-| Livrable | Emplacement |
-|---|---|
+| Livrable                                                                 | Emplacement                                                                            |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | Notebook unique, exécutable (texte + code + résultats + journal de bord) | [`notebooks/churn_saas_certification.ipynb`](notebooks/churn_saas_certification.ipynb) |
-| Support de présentation (soutenance orale 1h) | `reports/soutenance/` |
-| Données utilisées | `data/raw/` |
+| Support de présentation (soutenance orale 1h)                            | `reports/soutenance/`                                                                  |
+| Données utilisées                                                        | `data/raw/`                                                                            |
 
 ## Données
 
 3 artefacts fournis, immuables (`data/raw/`, encodage UTF-8 avec BOM — lire en `utf-8-sig`) :
 
-| Fichier | Rôle |
-|---|---|
-| `churn_saas_complet.csv` | jeu principal (~5000 lignes, 29 colonnes) |
-| `churn_saas_echantillon.csv` | extrait de contrôle (50 lignes) |
-| `catalogue_plans.csv` | référentiel des offres (Starter/Pro/Business/Enterprise) |
+| Fichier                      | Rôle                                                     |
+| ---------------------------- | -------------------------------------------------------- |
+| `churn_saas_complet.csv`     | jeu principal (~5000 lignes, 29 colonnes)                |
+| `churn_saas_echantillon.csv` | extrait de contrôle (50 lignes)                          |
+| `catalogue_plans.csv`        | référentiel des offres (Starter/Pro/Business/Enterprise) |
 
 Dictionnaire de données complet : [`reports/dictionnaire_donnees.md`](reports/dictionnaire_donnees.md). Chemins exposés dans [`src/saas_churn/config.py`](src/saas_churn/config.py).
 

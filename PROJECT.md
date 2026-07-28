@@ -5,14 +5,14 @@
 
 ## Fiche d'identité
 
-| Champ | Valeur |
-|---|---|
-| Intitulé du projet | Résiliation client SaaS (churn) |
-| Type de problème | Apprentissage supervisé — classification binaire (cible principale) + régression (cible secondaire) |
+| Champ                   | Valeur                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Intitulé du projet      | Résiliation client SaaS (churn)                                                                            |
+| Type de problème        | Apprentissage supervisé — classification binaire (cible principale) + régression (cible secondaire)        |
 | Jeux de données fournis | `churn_saas_complet.csv` (~5000 lignes) · `churn_saas_echantillon.csv` (50 lignes) · `catalogue_plans.csv` |
-| Durée de production | 3 semaines (notebook + support de présentation) |
-| Soutenance orale | 1 heure (30 min présentation + 30 min échanges), à distance ou en présentiel |
-| Compétences évaluées | Référentiel complet C1 → C9 |
+| Durée de production     | 3 semaines (notebook + support de présentation)                                                            |
+| Soutenance orale        | 1 heure (30 min présentation + 30 min échanges), à distance ou en présentiel                               |
+| Compétences évaluées    | Référentiel complet C1 → C9                                                                                |
 
 ## 1. Contexte général
 
@@ -72,17 +72,17 @@ Vous devez produire un notebook Jupyter unique, exécutable et lisible sans expl
 
 ## 4. Organisation de l'évaluation
 
-| Comp. | Intitulé (abrégé) | Attendus concrets sur ce cas d'usage |
-|---|---|---|
-| C1 | Identifier un jeu de données pertinent | cadrage besoin rétention + gouvernance données d'usage (+ jointure catalogue). |
-| C2 | Risques éthiques, sociétaux & conformité | éthique : biais, RGPD, conséquences FP/FN, variables à écarter. |
-| C3 | Préparer les données | nettoyage (parsing %/€, casse, doublons, NaN), anti-fuite (exclure santé_fin + id), feature engineering (ratios). |
-| C4 | Choisir un modèle (démarche scientifique) | baseline vs modèles, courbe ROC + AUC, seuil justifié (rappel vs précision). |
-| C5 | Entraîner le modèle | entraînement/validation croisée, choix du seuil métier. |
-| C6 | Implémenter la solution | sérialisation du modèle, esquisse d'API de scoring. |
-| C7 | Architecture cible & contraintes | architecture cible (batch scoring mensuel, intégration CRM). |
-| C8 | Mesurer performance & impacts | performance technique (AUC/PR) + métier (comptes sauvés) + régression CLV (R²/MAE). |
-| C9 | Amélioration continue | MLOps : dérive d'usage, ré-entraînement, monitoring. |
+| Comp. | Intitulé (abrégé)                         | Attendus concrets sur ce cas d'usage                                                                              |
+| ----- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| C1    | Identifier un jeu de données pertinent    | cadrage besoin rétention + gouvernance données d'usage (+ jointure catalogue).                                    |
+| C2    | Risques éthiques, sociétaux & conformité  | éthique : biais, RGPD, conséquences FP/FN, variables à écarter.                                                   |
+| C3    | Préparer les données                      | nettoyage (parsing %/€, casse, doublons, NaN), anti-fuite (exclure santé_fin + id), feature engineering (ratios). |
+| C4    | Choisir un modèle (démarche scientifique) | baseline vs modèles, courbe ROC + AUC, seuil justifié (rappel vs précision).                                      |
+| C5    | Entraîner le modèle                       | entraînement/validation croisée, choix du seuil métier.                                                           |
+| C6    | Implémenter la solution                   | sérialisation du modèle, esquisse d'API de scoring.                                                               |
+| C7    | Architecture cible & contraintes          | architecture cible (batch scoring mensuel, intégration CRM).                                                      |
+| C8    | Mesurer performance & impacts             | performance technique (AUC/PR) + métier (comptes sauvés) + régression CLV (R²/MAE).                               |
+| C9    | Amélioration continue                     | MLOps : dérive d'usage, ré-entraînement, monitoring.                                                              |
 
 ## 5. Livrables obligatoires
 
