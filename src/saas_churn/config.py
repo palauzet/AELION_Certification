@@ -7,17 +7,23 @@ from pathlib import Path
 # Racine du dépôt = deux niveaux au-dessus de ce fichier (src/saas_churn/).
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-# Architecture des données (convention Cookiecutter Data Science).
+# Architecture des données en trois couches (bronze / silver / gold).
 DATA_DIR = PROJECT_ROOT / "data"
-DATA_RAW = DATA_DIR / "raw"          # artefacts fournis, immuables (lecture seule)
-DATA_INTERIM = DATA_DIR / "interim"
-DATA_PROCESSED = DATA_DIR / "processed"
+DATA_BRONZE = DATA_DIR / "bronze"    # artefacts fournis, immuables (lecture seule)
+DATA_SILVER = DATA_DIR / "silver"    # source fidèle, formats corrigés
+DATA_GOLD = DATA_DIR / "gold"        # une table par cas d'usage
 
 # Artefacts bruts fournis (cf. PROJECT.md § Jeux de données).
-RAW_CLIENTS = DATA_RAW / "churn_saas_complet.csv"
-RAW_CLIENTS_SAMPLE = DATA_RAW / "churn_saas_echantillon.csv"
-RAW_PLANS = DATA_RAW / "catalogue_plans.csv"
-RAW_ENCODING = "utf-8-sig"           # les 3 CSV comportent un BOM UTF-8
+BRONZE_CLIENTS = DATA_BRONZE / "churn_saas_complet.csv"
+BRONZE_CLIENTS_SAMPLE = DATA_BRONZE / "churn_saas_echantillon.csv"
+BRONZE_PLANS = DATA_BRONZE / "catalogue_plans.csv"
+BRONZE_ENCODING = "utf-8-sig"        # les 3 CSV comportent un BOM UTF-8
+
+# Couches dérivées (régénérables depuis le notebook, non versionnées).
+SILVER_CLIENTS = DATA_SILVER / "clients.parquet"
+SILVER_PLANS = DATA_SILVER / "plans.parquet"
+GOLD_CHURN = DATA_GOLD / "churn.parquet"
+GOLD_CLV = DATA_GOLD / "clv.parquet"
 
 # Sorties.
 REPORTS_DIR = PROJECT_ROOT / "reports"

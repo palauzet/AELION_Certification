@@ -1,0 +1,131 @@
+# Journal de normalisation des données
+
+> Suivi chronologique des actions et des choix de la normalisation bronze / silver / gold. Une entrée par étape, écrite à la fin de l'étape et avant tout commit. Les échecs de vérification sont consignés tels quels.
+>
+> Ce fichier trace **toutes** les actions, y compris celles sur le dépôt. Le journal de bord du notebook (sections 5 et 7) reprend uniquement les décisions sur les données, sous forme argumentée.
+
+## 2026-09-15 — Étape 0 : ouverture du journal et décisions de cadrage
+
+- **Action** : création de ce journal ; profilage en lecture seule des trois CSV pour dimensionner le plan.
+- **Fichiers** : `reports/journal_normalisation.md` (créé).
+- **Choix** :
+  - discipline en trois couches bronze / silver / gold, **sans** infrastructure lakehouse ;
+  - silver corrige le format, jamais la valeur ; gold porte les exclusions propres à chaque cas d'usage ;
+  - aucune statistique apprise avant le découpage entraînement / test — seul le dédoublonnage est autorisé en amont ;
+  - dossiers renommés en `bronze` / `silver` / `gold` ;
+  - bronze et silver construits en section 5, EDA sur silver en section 6, gold en section 7 ;
+  - enrichissement du jeu prévu sans être réalisé : silver portera une `date_extraction` ;
+  - deux journaux : ce fichier (toutes les actions) et le journal de bord du notebook (décisions sur les données).
+- **Alternatives écartées** :
+  - infrastructure lakehouse (Spark, Delta) : disproportionnée pour 5 035 lignes et trois fichiers ;
+  - conserver `raw` / `interim` / `processed` : deux vocabulaires à défendre entre notebook et dépôt ;
+  - tout le nettoyage en section 7 : l'EDA aurait porté sur une vue typée provisoire, avec une conversion écrite deux fois ;
+  - simuler dès maintenant des instantanés mensuels : coûteux tant que le besoin de démontrer la dérive n'est pas établi.
+- **Vérification** : profilage en lecture seule — 3 formats numériques par colonne, sans séparateur de milliers ; 3 formats de date, JJ/MM confirmé, mois en anglais ; 35 doublons exacts ; tous les invariants respectés ; date implicite autour de début février 2025 ; échantillon composé de 50 lignes du jeu complet. Chiffres à recalculer dans le notebook, pas à recopier.
+- **Commit** : non commité.
+- **Questions ouvertes** :
+  - échéance contractuelle : l'instantané de février 2025 éclaire la question différée, à confirmer en section 5 ;
+  - `commentaire_csm` et `date_souscription` brute : exclusion à trancher avec preuves en section 7 ;
+  - `churn` comme variable du modèle de CLV : fuite symétrique à examiner.
+
+## 2026-09-15 — Étape 1 : renommage des dossiers de données
+
+- **Action** : `git mv` de `data/raw` → `data/bronze`, `data/interim` → `data/silver`, `data/processed` → `data/gold` ; mise à jour de toutes les références.
+- **Fichiers** : `src/saas_churn/config.py` (constantes `DATA_BRONZE` / `DATA_SILVER` / `DATA_GOLD` et `BRONZE_*`, ajout de `SILVER_CLIENTS`, `SILVER_PLANS`, `GOLD_CHURN`, `GOLD_CLV`), `tests/test_smoke.py`, `README.md`, `.gitignore`, `pyproject.toml` (commentaire), `reports/dictionnaire_donnees.md` (tableau réaligné). Hors étape : `tools/generer_sommaire.py` (ligne trop longue, voir vérification).
+- **Choix** : renommer les constantes en même temps que les dossiers (`RAW_CLIENTS` → `BRONZE_CLIENTS`, etc.) — un seul vocabulaire, aucun nom mort.
+- **Alternatives écartées** : alias de compatibilité (`DATA_RAW = DATA_BRONZE`) — inutile, seul le test de fumée utilisait ces constantes.
+- **Vérification** :
+  - recherche des anciennes références dans les sources : aucun résultat ;
+  - `uv run pytest` : 2 tests passés ;
+  - `uv run ruff check .` : **échec au premier passage** — `E501` dans `tools/generer_sommaire.py:67`, antérieur à cette étape (commit `7bfbbff`). Ligne découpée ; second passage sans erreur ;
+  - `data/silver/.gitkeep` et `data/gold/.gitkeep` présents. Git affiche des renommages croisés (`interim → gold`, `processed → silver`) : les deux `.gitkeep` étant vides et identiques, la détection de renommage les apparie arbitrairement. Sans effet.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune.
+
+## 2026-09-15 — Étape 2 : couche bronze (`loaders.py`)
+
+- **Action** : implémentation du chargement bronze et de ses tests.
+- **Fichiers** : `src/saas_churn/data/loaders.py` (`charger_clients`, `charger_plans`, constante `COLONNE_LIGNE_SOURCE`), `tests/test_loaders.py` (7 tests).
+- **Choix** :
+  - lecture tout en texte (`dtype=str`, `keep_default_na=False`) : aucune conversion implicite. Les cellules vides restent `""` et seront converties explicitement en silver ;
+  - `_ligne_source` = numéro de ligne dans le fichier (en-tête en ligne 1), placé en première colonne pour la traçabilité ;
+  - une fonction interne unique et deux points d'entrée nommés, avec chemin par défaut : `charger_clients()` se lit sans commentaire dans le notebook, et l'échantillon passe par le même chargeur.
+- **Alternatives écartées** :
+  - index pandas (à partir de 0) comme repère de ligne : ne correspond pas à ce qu'on lit en ouvrant le CSV ;
+  - contrôle du schéma (29 colonnes attendues) dès le chargement : hors du rôle du bronze, qui montre les données telles qu'elles sont.
+- **Vérification** :
+  - hypothèse de numérotation vérifiée avant écriture : fins de ligne LF, 5 036 / 51 / 5 lignes physiques, aucune ligne vide ;
+  - `uv run pytest` : 9 tests passés, dont 7 nouveaux ;
+  - `uv run ruff check .` : sans erreur ;
+  - chargement réel : clients 5 035 × 30, `_ligne_source` de 2 à 5 036, 0 NaN, 5 305 cellules vides — soit exactement la somme des vides par colonne du profilage de l'étape 0, qui comptait aussi les cellules composées d'espaces : il n'y en a donc aucune. Échantillon 50 × 30, catalogue 4 × 7 ;
+  - l'éditeur (Pyright) signale `import pytest` non résolu : son interpréteur n'est pas le `.venv`. Sans effet sous `uv run`.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune.
+
+## 2026-09-15 — Étape 3 : couche silver (`cleaning.py`)
+
+- **Action** : implémentation des sept règles silver, des contrôles de cohérence et de leurs tests.
+- **Fichiers** : `src/saas_churn/data/cleaning.py`, `tests/test_cleaning.py` (24 tests).
+- **Choix** :
+  - chaque règle lève une erreur sur une valeur inattendue au lieu de produire un NaN silencieux ;
+  - décimaux : une unité propre à chaque colonne (`%`, `h`, `€`) ; au plus deux chiffres après le séparateur, sinon rejet (ambiguïté entre décimale et milliers) ;
+  - dates : trois formats essayés explicitement, JJ/MM imposé, table explicite des mois anglais ;
+  - catégories : table « forme en minuscules → forme de référence », rejet de toute modalité hors référentiel ;
+  - entiers en `int64`, ou `Int64` nullable pour les colonnes avec manquants (`nb_integrations`, `csat`, `retards_paiement_12m`) ;
+  - `valeur_vie_client_eur` en `float64` bien que toutes ses valeurs soient entières : le dictionnaire la type « numérique », et c'est un montant en euros, comme le MRR ;
+  - catalogue : `support_dedie` (Oui/Non) en booléen nullable ;
+  - dédoublonnage après conversion, première occurrence conservée ; un même `client_id` avec des valeurs différentes lève une erreur (conflit, pas doublon) ;
+  - `date_extraction` ajoutée par une fonction séparée, appelée **après** les contrôles qui en fondent la valeur ;
+  - `date_implicite` : date de souscription + n mois calendaires.
+- **Alternatives écartées** :
+  - `pd.to_datetime(format="mixed")` : trancherait l'ambiguïté JJ/MM en silence ;
+  - rapprochement approximatif des modalités (distance d'édition) : masquerait une vraie faute de saisie ;
+  - `pd.to_numeric(errors="coerce")` : un format inattendu deviendrait un NaN indiscernable d'un vrai manquant ;
+  - faire taire les avertissements Pyright de l'éditeur : ils tiennent aux annotations de pandas (`df["col"]` typé « Series ou DataFrame ») ; mypy, configuré dans le projet, ne signale rien. Deux avertissements ont été levés sans alourdir le code (`.loc`, conversion via `float`).
+- **Vérification** :
+  - `uv run pytest` : 33 tests passés, dont 24 nouveaux ; `ruff` et `mypy` sans erreur ;
+  - silver réel : 5 035 → 5 000 lignes, 35 doublons retirés, `client_id` unique, 0 date non convertie, modalités 7 / 6 / 4 / 4 ; silver reconstruit deux fois identique ; bronze non modifié ;
+  - types : 11 `int64` (dont `_ligne_source`), 3 `Int64`, 5 `float64`, 1 `datetime64`, 10 texte ;
+  - contrôles de cohérence : 0 violation sur les 6 contrôles ;
+  - date implicite : du 2025-01-23 au 2025-02-25, médiane au 2025-02-06 ;
+  - échantillon : 50 lignes, aucun doublon.
+- **Constats à exploiter** :
+  - après dédoublonnage, les manquants sont des nombres ronds — 150, 200, 250, 300, 400, 500 sur 5 000, soit 3 à 10 % selon la colonne — sauf `commentaire_csm` (2 773). Hypothèse : manquants injectés à taux fixe, puis doublons copiés avec leurs vides. À **vérifier** en EDA (lien avec `churn`), pas à supposer ;
+  - l'étalement de la date implicite (33 jours) dépasse la longueur d'un mois calendaire. Avec une date d'extraction unique et une ancienneté en mois calendaires, arrondie ou tronquée, l'écart ne pourrait pas dépasser un mois : l'ancienneté a donc probablement été calculée selon une autre convention (en jours, par exemple).
+- **Commit** : non commité.
+- **Questions ouvertes** :
+  - convention de calcul de `anciennete_mois` et valeur de `date_extraction` : à trancher en section 5, en comparant les conventions. L'estimation varie de quelques jours, pas de mois — février 2025 dans tous les cas examinés. `date_implicite` pourra devoir changer de convention.
+
+## 2026-09-15 — Étape 4 : notebook, section 5 (bronze, silver, contrôles)
+
+- **Action** : rédaction et exécution de la section 5 — chargement bronze, description des variables, inventaire des défauts, construction silver, contrôles de cohérence, estimation de la date d'extraction, enregistrement parquet, journal de bord. Lexique complété, sommaire régénéré.
+- **Fichiers** :
+  - `notebooks/churn_saas_certification.ipynb` : 35 cellules insérées (5.1 à 5.5 et journal de bord), 5 entrées au lexique technique (bronze / silver / gold, entier nullable, instantané, lignage, parquet) ;
+  - `src/saas_churn/data/cleaning.py` : retrait de `date_implicite`, résolution de `date_extraction`, colonnes texte en `string` ;
+  - `tests/test_cleaning.py` : retrait du test de `date_implicite`, deux assertions ajoutées, un test d'aller-retour parquet ;
+  - `data/silver/clients.parquet` et `data/silver/plans.parquet` : générés, non versionnés ;
+  - plan : ajout de l'étape 8.
+- **Choix** :
+  - **exigence de mise en production** (demande utilisateur) : l'application doit pouvoir tourner sans notebook. Le notebook ne contient donc aucune transformation : il appelle le package et montre les preuves. Un point d'entrée `churn-prepare` est ajouté au plan (étape 8) ;
+  - convention d'ancienneté : seuls les mois de 30 jours, révolus ou arrondis, sont compatibles avec une date d'extraction unique. Retenu : mois révolus (convention habituelle), extraction au **2025-02-15**, milieu de l'intervalle du 9 au 20 février ;
+  - `date_implicite` retirée du package : elle calculait en mois calendaires, convention réfutée par les données, et l'estimation ne concerne que le fichier livré — en exploitation, la date est fournie à l'ingestion. L'analyse des conventions reste dans le notebook, comme preuve ;
+  - colonnes texte du silver en type `string` ;
+  - affichage : largeur de colonne portée à 120 caractères pour que les preuves ne soient pas tronquées.
+- **Alternatives écartées** :
+  - conserver l'analyse des conventions dans le package : code d'enquête sans usage en exploitation ;
+  - tolérer l'écart de valeurs manquantes lors de la relecture parquet : aurait masqué l'incohérence au lieu de la corriger.
+- **Vérification** :
+  - **première exécution en échec** : la relecture parquet échoue sur `date_extraction`, en `datetime64[s]` (un `Timestamp` lu depuis du texte est à la seconde) alors que parquet relit en `datetime64[ms]`. Corrigé dans `ajouter_date_extraction` (`as_unit("ns")`), assertion de type ajoutée au test ;
+  - **deuxième exécution réussie, mais avec avertissement** `FutureWarning: Mismatched null-like values None and nan` : les colonnes texte portaient `nan`, que parquet relit en `None`. Corrigé par le type `string`. Test d'aller-retour parquet ajouté, avec les avertissements traités en erreurs : il aurait détecté les deux défauts ;
+  - ruff, qui contrôle aussi le notebook : 2 lignes trop longues au premier passage, corrigées ;
+  - exécution finale : 17 cellules de code exécutées dans l'ordre, 0 erreur, 0 sortie d'avertissement ;
+  - sorties conformes au texte rédigé : 659 dates au premier champ > 12 contre 0 au second, mois de `Jan` à `Dec` en anglais, 35 doublons, 5 035 → 5 000 lignes, 0 violation sur 6 contrôles, 50 / 50 lignes d'échantillon présentes dans le jeu complet, seules les conventions en mois de 30 jours compatibles ;
+  - `uv run pytest` : 33 tests passés ; `ruff` et `mypy` sans erreur ; sommaire : 41 ancres, aucun lien orphelin.
+- **Corrections d'entrées précédentes** :
+  - le plan annonçait 29 variantes pour `secteur` : ce décompte incluait la valeur vide, il y en a 28 ;
+  - l'étape 3 annonçait une estimation de la date d'extraction variant « de quelques jours » selon la convention : entre mois révolus et mois arrondis, l'écart atteint deux à trois semaines.
+- **Commit** : non commité.
+- **Questions ouvertes** :
+  - hypothèse `date_extraction` = 15 février 2025 : à valider ;
+  - valeurs manquantes en nombres ronds (retrait à taux fixe ?) : à tester en EDA ;
+  - les 5 marqueurs `[à quantifier]` de la section 4 sont débloqués, les données étant désormais chargées.

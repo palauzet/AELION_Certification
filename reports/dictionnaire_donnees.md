@@ -6,11 +6,11 @@
 
 ## Vue d'ensemble
 
-| Fichier                               | Rôle                   | Lignes | Colonnes | Clé         |
-| ------------------------------------- | ---------------------- | ------ | -------- | ----------- |
-| `data/raw/churn_saas_complet.csv`     | jeu principal          | ~5000  | 29       | `client_id` |
-| `data/raw/churn_saas_echantillon.csv` | extrait de contrôle    | 50     | 29       | `client_id` |
-| `data/raw/catalogue_plans.csv`        | référentiel des offres | 4      | 6        | `plan`      |
+| Fichier                                  | Rôle                   | Lignes | Colonnes | Clé         |
+| ---------------------------------------- | ---------------------- | ------ | -------- | ----------- |
+| `data/bronze/churn_saas_complet.csv`     | jeu principal          | ~5000  | 29       | `client_id` |
+| `data/bronze/churn_saas_echantillon.csv` | extrait de contrôle    | 50     | 29       | `client_id` |
+| `data/bronze/catalogue_plans.csv`        | référentiel des offres | 4      | 6        | `plan`      |
 
 ## `churn_saas_complet.csv` / `churn_saas_echantillon.csv` — 29 variables
 

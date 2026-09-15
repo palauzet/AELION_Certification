@@ -11,5 +11,5 @@ def test_package_importable():
 
 
 def test_arborescence_donnees():
-    assert config.DATA_RAW.is_dir()
-    assert config.RAW_CLIENTS.exists()
+    assert config.DATA_BRONZE.is_dir()
+    assert config.BRONZE_CLIENTS.exists()

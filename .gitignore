@@ -9,11 +9,11 @@ dist/
 .venv/
 .uv/
 
-# Données dérivées (data/raw reste versionné — artefacts fournis, immuables)
-data/interim/*
-!data/interim/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
+# Données dérivées (data/bronze reste versionné — artefacts fournis, immuables)
+data/silver/*
+!data/silver/.gitkeep
+data/gold/*
+!data/gold/.gitkeep
 *.parquet
 
 # Modèles sérialisés (régénérables depuis le notebook)

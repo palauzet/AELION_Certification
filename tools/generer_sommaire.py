@@ -64,7 +64,9 @@ def poser_ancres(nb):
             elif sous_section and section:
                 if sous_section.group(1):
                     ancre = f"sec-{sous_section.group(1)}-{sous_section.group(2)}"
-                    libelle = f"{sous_section.group(1)}.{sous_section.group(2)} {sous_section.group(3)}"
+                    libelle = (
+                        f"{sous_section.group(1)}.{sous_section.group(2)} {sous_section.group(3)}"
+                    )
                 else:
                     ancre = f"sec-{section}-{slug(sous_section.group(3))}"
                     libelle = sous_section.group(3)

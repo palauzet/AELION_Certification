@@ -12,11 +12,11 @@ Certification « Concevoir et implémenter une solution d'intelligence artificie
 | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | Notebook unique, exécutable (texte + code + résultats + journal de bord) | [`notebooks/churn_saas_certification.ipynb`](notebooks/churn_saas_certification.ipynb) |
 | Support de présentation (soutenance orale 1h)                            | `reports/soutenance/`                                                                  |
-| Données utilisées                                                        | `data/raw/`                                                                            |
+| Données utilisées                                                        | `data/bronze/`                                                                         |
 
 ## Données
 
-3 artefacts fournis, immuables (`data/raw/`, encodage UTF-8 avec BOM — lire en `utf-8-sig`) :
+3 artefacts fournis, immuables (`data/bronze/`, encodage UTF-8 avec BOM — lire en `utf-8-sig`) :
 
 | Fichier                      | Rôle                                                     |
 | ---------------------------- | -------------------------------------------------------- |
@@ -41,9 +41,9 @@ Dictionnaire de données complet : [`reports/dictionnaire_donnees.md`](reports/d
 │   ├── churn_saas_certification.ipynb   # livrable noté (plan imposé 0→15)
 │   └── bac_a_sable/          # brouillons d'itération (non versionnés)
 ├── data/
-│   ├── raw/                  # artefacts fournis — immuables
-│   ├── interim/              # ignoré par git
-│   └── processed/            # ignoré par git
+│   ├── bronze/               # artefacts fournis — immuables
+│   ├── silver/               # source fidèle, formats corrigés — ignoré par git
+│   └── gold/                 # une table par cas d'usage — ignoré par git
 ├── reports/                  # dictionnaire de données, figures, support de soutenance
 └── tests/                    # pytest
 ```
