@@ -177,3 +177,47 @@
 - **Constat hors périmètre, non corrigé** : la section 2 renvoie à des sections non écrites (« cf. section 11 » en 2.1, « section 11 » en 2.4, « en section 12 » en 2.3), contrairement à la règle sur les renvois.
 - **Commit** : non commité.
 - **Questions ouvertes** : relecture des entrées des sections 2 à 4.
+
+## 2026-09-15 — Plan EDA, étape 0 : ouverture
+
+- **Suivi** : `b061299` poussé ; `e099d1c` (document de l'épreuve orale) commité, non poussé.
+- **Action** : plan de l'analyse exploratoire (section 6) approuvé. Ce journal de suivi le couvre aussi ; son nom est historique.
+- **Fichiers** : aucun à ce stade.
+- **Choix** :
+  - découpage entraînement / test **avant** l'EDA, stratifié sur `churn`, 80 / 20, graine fixe, enregistré et versionné ; toute analyse liée à la cible porte sur le jeu d'entraînement ;
+  - mesures `[à quantifier]` de 4.6.1, 4.6.3 et 4.6.6 produites en section 6 sur les 5 000 comptes, résultats reportés en section 4 sans renvoi numéroté ;
+  - fonctions d'analyse répétées dans `saas_churn/analysis`, testées ;
+  - figures clés enregistrées dans `reports/figures/` pour le support de soutenance ;
+  - EDA avant gold : gold et le pipeline respecteront le découpage.
+- **Alternatives écartées** :
+  - EDA sur les 5 000 comptes : les choix guidés par la cible auraient vu les comptes qui servent à l'évaluation ;
+  - fonctions d'analyse écrites dans le notebook : code répété, non testé, non réutilisable pour la surveillance en exploitation ;
+  - figures uniquement dans le notebook : export manuel pour la soutenance.
+- **Vérification** : sans objet.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune.
+
+## 2026-09-15 — Plan EDA, étape E1 : découpage entraînement / test
+
+- **Action** : implémentation du découpage et de ses tests, enregistrement du fichier de référence ; rédaction et exécution de l'introduction de la section 6 et de la partie 6.1.
+- **Fichiers** :
+  - `src/saas_churn/config.py` : `DECOUPAGE`, `PART_TEST`, `GRAINE` ;
+  - `src/saas_churn/data/decoupage.py` : `decouper`, `charger_decoupage`, `fixer_decoupage`, `extraire` ;
+  - `tests/test_decoupage.py` : 8 tests ;
+  - `data/decoupage.csv` : créé, à versionner ;
+  - notebook : 4 cellules (introduction de la section 6, partie 6.1), sommaire régénéré.
+- **Choix** :
+  - le fichier enregistré fait foi : `fixer_decoupage` relit `data/decoupage.csv` s'il existe et ne procède à un tirage qu'en son absence. Un changement de version de scikit-learn ne peut donc pas modifier le jeu de test ;
+  - garde-fous : identifiant répété refusé avant le tirage ; fichier ne couvrant pas exactement les comptes refusé ; compte absent du découpage refusé à l'extraction ;
+  - tirage sur les comptes triés par identifiant, pour ne pas dépendre de l'ordre des lignes ;
+  - dans le notebook, variable `jeu_test` plutôt que `test`, nom trop ambigu.
+- **Alternatives écartées** :
+  - refaire le tirage à chaque exécution : le jeu de test pourrait changer avec l'environnement ;
+  - comparer le fichier à un nouveau tirage à chaque exécution du notebook : bloquerait l'exécution sur une autre version de scikit-learn. Cette comparaison est confiée aux tests.
+- **Vérification** :
+  - `tests/test_decoupage.py` avant création du fichier : 7 passés, 1 ignoré (le test du fichier réel, attendu) ;
+  - exécution du notebook : 0 erreur, 0 avertissement. Entraînement : 4 000 comptes dont 1 120 résiliations ; test : 1 000 comptes dont 280 ; taux de churn de 28,0 % dans les deux jeux ; aucun compte commun ;
+  - `data/decoupage.csv` : 5 000 comptes ;
+  - `uv run pytest` avec le fichier présent : 41 tests passés, dont le test du fichier réel (fichier identique au tirage du code, 1 000 comptes en test) ; `ruff` et `mypy` sans erreur ; sommaire : 42 ancres, aucun orphelin.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune.

@@ -41,6 +41,11 @@ TARGET_REGRESSION = "valeur_vie_client_eur"     # cible secondaire — jamais en
                                                  # modèle de churn (règle de l'énoncé)
 IDENTIFIER_COLS = ("client_id",)
 
+# Découpage entraînement / test, fixé avant toute analyse liée à la cible (fichier versionné).
+DECOUPAGE = DATA_DIR / "decoupage.csv"
+PART_TEST = 0.2
+GRAINE = 42
+
 # API de scoring (esquisse, C6).
 SERVE_HOST = "127.0.0.1"
 SERVE_PORT = 8000
