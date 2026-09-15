@@ -129,3 +129,28 @@
   - hypothèse `date_extraction` = 15 février 2025 : à valider ;
   - valeurs manquantes en nombres ronds (retrait à taux fixe ?) : à tester en EDA ;
   - les 5 marqueurs `[à quantifier]` de la section 4 sont débloqués, les données étant désormais chargées.
+
+## 2026-09-15 — Correctif : diagnostic de typage signalé dans la section 5
+
+- **Suivi** : les étapes 0 à 4 ont été commitées et poussées dans `33a1a4d`.
+- **Action** : l'utilisateur signale une erreur ou un avertissement sur `re.sub(r"\d", "9", v)` ; diagnostic puis correction.
+- **Fichiers** : `notebooks/churn_saas_certification.ipynb` (3 cellules des parties 5.1 et 5.3).
+- **Diagnostic** :
+  - non reproduit à l'exécution : sorties du notebook sans avertissement ; compilation de toutes les cellules et exécution de l'expression sur les données réelles, avertissements traités en erreurs, sans résultat ;
+  - Pyright en mode du projet (basic) puis en mode standard : rien sur cette ligne ;
+  - Pyright en mode **strict** : reproduit à la colonne de `v` — `Argument type is unknown` (paramètre `string` de `re.sub`) et `Type of parameter "v" is unknown`. Même diagnostic sur `re.sub(r"\d+", "9", valeur)` dans la cellule des nombres ;
+  - cause : les annotations de pandas typent `df["colonne"]` comme « DataFrame, Series ou inconnu », si bien que la fonction anonyme reçoit un argument de type inconnu. Diagnostic de typage, pas bogue : les 5 035 valeurs sont bien du texte.
+- **Choix** : remplacer `map` + `lambda` + `re.sub` par `.str.replace(..., regex=True)`, l'équivalent vectorisé de pandas. La fonction `motif` et l'import `re`, devenus inutiles, sont retirés.
+- **Alternatives écartées** :
+  - annoter les fonctions (`valeur: str`) : lève le diagnostic mais garde une boucle Python ligne à ligne là où pandas fournit l'opération ;
+  - désactiver la règle dans l'éditeur : masquerait le signal sans améliorer le code.
+- **Vérification** :
+  - `ruff` sans erreur ; Pyright strict : plus aucun diagnostic sur `re.sub` ni sur une fonction anonyme (il n'en reste aucune dans le notebook) ;
+  - réexécution complète : 0 erreur, 0 avertissement ; tableaux des formats numériques et des formats de date **identiques** à ceux de la version précédente ;
+  - package non modifié : tests non relancés.
+- **Constat** : avant correction, Pyright strict remontait 137 diagnostics sur le code du notebook ; ceux examinés sont de même nature (types partiellement inconnus issus des annotations de pandas). La configuration Pyright du projet (mode basic) ne couvre que `src` et `tests` : un éditeur réglé en strict affichera ces diagnostics dans le notebook.
+- **Commit** : non commité.
+- **Questions ouvertes** : ~~mode de contrôle de l'éditeur de l'utilisateur (strict ?) à confirmer~~ — close :
+  - éditeur vérifié : VS Code avec Pylance pour seule extension de typage, aucun réglage de mode de contrôle (ni dans les paramètres utilisateur, ni dans un réglage d'espace de travail). L'éditeur n'est donc pas réglé en strict ;
+  - le message d'origine n'a pas été conservé : son identité avec le diagnostic reproduit en mode strict reste plausible mais **non confirmée** ;
+  - problème résolu selon l'utilisateur après la correction.
