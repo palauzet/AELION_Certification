@@ -154,3 +154,26 @@
   - éditeur vérifié : VS Code avec Pylance pour seule extension de typage, aucun réglage de mode de contrôle (ni dans les paramètres utilisateur, ni dans un réglage d'espace de travail). L'éditeur n'est donc pas réglé en strict ;
   - le message d'origine n'a pas été conservé : son identité avec le diagnostic reproduit en mode strict reste plausible mais **non confirmée** ;
   - problème résolu selon l'utilisateur après la correction.
+
+## 2026-09-15 — Journal de bord du notebook regroupé en annexe
+
+- **Suivi** : le correctif précédent a été commité dans `cf5b516` (non poussé).
+- **Action** : à la demande de l'utilisateur, le journal de bord du notebook est regroupé dans une partie dédiée de l'annexe (section 15, avant le lexique), organisée par section, avec références de paragraphe.
+- **Fichiers** : `notebooks/churn_saas_certification.ipynb`.
+- **Constat à l'origine de la demande** : le guide exige un journal aux sections 2, 3 et 4, qui n'en comportaient aucun d'identifié ; la section 5, qui n'en exige pas, en avait un.
+- **Choix** :
+  - journal dans le notebook et non dans un fichier séparé : l'énoncé et le guide exigent un notebook « intégrant le journal de bord » ;
+  - placement en annexe, sans toucher à la numérotation imposée ;
+  - une ligne de renvoi à la fin des sections 2 à 5, vers des ancres `jdb-2` à `jdb-5`, hors du format `sec-*` géré par le générateur de sommaire ;
+  - entrées de la section 5 déplacées, titres complétés des paragraphes concernés ; premier jet pour les sections 2 (4 entrées et éléments exclus), 3 (4 entrées) et 4 (5 entrées), rédigé à partir des arbitrages déjà présents dans le texte, **à relire par l'utilisateur** ;
+  - renvoi périmé corrigé en 3.2a : « (cf. 2.4 du journal de bord) » visait un paragraphe qui n'a jamais existé, remplacé par « (cf. 2.4) ».
+- **Alternatives écartées** :
+  - journal dans un fichier hors notebook : risque de non-conformité au livrable ;
+  - journal au fil de chaque section : proposé, écarté par l'utilisateur au profit d'un journal séparé.
+- **Vérification** :
+  - export HTML : ancres `jdb-2` à `jdb-5` présentes, aucun lien interne sans cible ; sommaire : « Journal de bord » sous la section 15, 41 ancres, aucun orphelin ;
+  - un seul titre « Journal de bord » dans le notebook ; `ruff` sans erreur ;
+  - notebook non réexécuté : modifications limitées au texte, sorties inchangées.
+- **Constat hors périmètre, non corrigé** : la section 2 renvoie à des sections non écrites (« cf. section 11 » en 2.1, « section 11 » en 2.4, « en section 12 » en 2.3), contrairement à la règle sur les renvois.
+- **Commit** : non commité.
+- **Questions ouvertes** : relecture des entrées des sections 2 à 4.
