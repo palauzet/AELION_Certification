@@ -221,3 +221,93 @@
   - `uv run pytest` avec le fichier présent : 41 tests passés, dont le test du fichier réel (fichier identique au tirage du code, 1 000 comptes en test) ; `ruff` et `mypy` sans erreur ; sommaire : 42 ancres, aucun orphelin.
 - **Commit** : non commité.
 - **Questions ouvertes** : aucune.
+
+## 2026-09-15 — Plan EDA, étape E2 : fonctions d'analyse et conventions graphiques
+
+- **Suivi** : étape E1 commitée dans `dc66be2` (non poussée).
+- **Action** : module `saas_churn/analysis` et ses tests ; vérification de la palette de couleurs.
+- **Fichiers** :
+  - `src/saas_churn/analysis/eda.py` : `intervalle_wilson`, `taux_par_groupe`, `ajuster_holm`, `lien_manquants_cible`, `v_de_cramer`, `classer_cramer`, `auc_univariee`, `classer_auc`, `k_anonymat` ;
+  - `src/saas_churn/analysis/figures.py` : palette, `appliquer_style`, `tracer_taux_par_groupe`, `enregistrer_figure` ;
+  - `tests/test_eda.py` : 13 tests.
+- **Choix** :
+  - intervalles de confiance de Wilson, fiables aux petits effectifs ;
+  - correction de Holm écrite dans le module (scipy ne la fournit pas), testée sur un exemple calculé à la main ;
+  - `classer_cramer` renvoie aussi la p-valeur du χ² et sa correction de Holm : un V de Cramér seul ne dit pas si un écart dépasse le hasard ;
+  - deux fonctions de classement et une fonction de tracé ajoutées au plan initial, pour ne pas répéter le même code sur une dizaine de colonnes ;
+  - `figures.py` n'importe pas `pyplot`, pour rester utilisable hors notebook ; la métadonnée « Software » est retirée des PNG.
+- **Alternatives écartées** :
+  - statsmodels pour la correction des tests multiples : une dépendance de plus pour quelques lignes ;
+  - intervalle par approximation normale : moins fiable pour les petits effectifs.
+- **Vérification** :
+  - palette (`validate_palette.js`, fond clair) : tous les contrôles passent — écart pour les daltoniens 24,7 (minimum 8), en vision normale 33,6 (minimum 15), contraste d'au moins 3:1 ;
+  - `ruff` : 4 docstrings trop longues au premier passage, puis 1 restante, corrigées ; une condition « Yoda » (SIM300) dans un test, corrigée ;
+  - `uv run pytest` : 54 tests passés ; `mypy` sans erreur.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune.
+
+## 2026-09-15 — Plan EDA, étape E3 (1/2) : notebook, parties 6.2 à 6.5
+
+- **Action** : calcul des statistiques sur le jeu d'entraînement, rédaction des parties 6.2 à 6.5, exécution, enregistrement et relecture des figures.
+- **Fichiers** : notebook (19 cellules) ; `reports/figures/` : `6_3_manquants_et_churn.png`, `6_4_auc_univariees.png`, `6_4_distributions_principales.png`, `6_5_taux_par_modalite.png`.
+- **Constats** (jeu d'entraînement, 4 000 comptes) :
+  - cible : 28,0 % de churn, intervalle de confiance de 26,6 à 29,4 % ;
+  - valeurs manquantes : aucun écart de churn significatif sur les 9 colonnes (p-valeur brute minimale 0,13 ; toutes à 1 après Holm). Sur 34 couples colonne à manquants × segment : 3 p-valeurs brutes inférieures à 5 %, aucune après Holm. Vide de `commentaire_csm` : 27,3 % de churn contre 28,8 % ;
+  - variables numériques : AUC univariées de 0,65 à 0,76 pour les variables d'usage, de paiement et de support ; `fonctionnalites_total` 0,58, `revenu_mensuel_recurrent_eur` 0,56, `sieges_souscrits` 0,53. Forte asymétrie des utilisateurs actifs, des jours depuis la dernière connexion, du MRR et des sièges ;
+  - variables catégorielles : `plan` (V = 0,13 ; Starter 37,1 %, Enterprise 20,5 %) et `taille_entreprise` (V = 0,07 ; TPE 32,0 %) significatives après Holm. `secteur` non significatif (p ajustée 0,77). Cinq variables avec V < 0,05 et p ajustée égale à 1 : `jour_souscription`, `pays`, `code_datacenter`, `couleur_theme_interface`, `groupe_experimentation`.
+- **Choix** :
+  - toutes les analyses liées à la cible portent sur les 4 000 comptes d'entraînement ;
+  - variables faiblement liées présentées comme des **indices** de leurres, sans exclusion (critères de 4.8) ;
+  - valeurs manquantes : résultat présenté comme compatible avec le hasard, sans le démontrer, en rappelant la limite de puissance des tests ;
+  - figure 6.3 : une teinte pour « valeur manquante », du gris pour « valeur renseignée », afin de ne pas réutiliser les couleurs réservées à churn / non-churn ;
+  - figure 6.5 : points et intervalles plutôt que barres.
+- **Vérification** :
+  - première exécution : 0 erreur, 0 avertissement ; `ruff` : 2 lignes trop longues dans le notebook, corrigées ;
+  - relecture des 4 figures après rendu : figure 6.5 en barres pleines jugée non conforme aux conventions (grands aplats saturés), refaite en points ; libellé d'axe de la figure 6.4 raccourci ;
+  - exécution finale : 0 erreur, 0 avertissement, 4 figures ; les figures non modifiées gardent exactement la même taille de fichier d'une exécution à l'autre ; `pytest` (54), `ruff` et `mypy` sans erreur ; sommaire : 46 ancres, aucun orphelin.
+- **Commit** : non commité.
+- **Questions ouvertes** :
+  - traitement des valeurs manquantes (comblement simple, sans indicateur) : à trancher lors de la préparation ;
+  - lien probable entre `plan` et `taille_entreprise` : à examiner en 6.6 ;
+  - figures de `reports/figures/` à versionner au prochain commit, comme prévu par le plan.
+
+## 2026-09-21 — Périmètre de l'EDA : jeu d'entraînement ou jeu complet
+
+- **Action** : réexamen de la décision « découper avant d'explorer » validée dans le plan EDA, à la suite d'une objection de méthode ; décision maintenue et explicitée dans le notebook.
+- **Fichiers** : notebook, partie 6.1 (cellules `eda-6-1-texte` et `eda-6-1-lecture`).
+- **Choix** : l'analyse liée à la cible reste sur les 4 000 comptes d'entraînement. Le texte de 6.1 est réécrit sous la forme question / pratiques existantes / choix / coût du choix / exception, au lieu d'une seule justification affirmative.
+- **Alternatives écartées** : explorer les 5 000 comptes et ne réserver le jeu d'entraînement qu'aux statistiques apprises (imputation, encodage, standardisation). Pratique répandue et défendable — l'exploration ne produit aucune valeur qui entre dans le modèle. Écartée parce que plusieurs constats de la section 6 débouchent sur des décisions de préparation guidées par la cible : prises au vu des comptes d'évaluation, elles rendraient la mesure finale de performance flatteuse. Le basculement avait été chiffré (réécriture de 6.1, recalcul de 6.2 à 6.5 et des 4 figures) avant d'être écarté.
+- **Coût assumé** : intervalles de confiance calculés sur 4 000 comptes au lieu de 5 000.
+- **Exception maintenue** : les mesures de conformité de 6.9, qui ne font pas intervenir la cible, portent sur les 5 000 comptes.
+- **Vérification** : notebook rechargé sans erreur de format ; partie 6.1 relue.
+- **Commit** : non commité.
+- **Questions ouvertes** : reprendre le même raisonnement, en prose resserrée, dans le journal de bord de la section 6 (étape E4).
+
+## 2026-09-21 — Plan EDA, étape E3 (2/2) : notebook, parties 6.6 à 6.8
+
+- **Action** : ajout de deux fonctions de tracé au package, rédaction et exécution des parties 6.6 (redondances et variables construites), 6.7 (recherche de fuite) et 6.8 (ancienneté et échéance), enregistrement et relecture des six figures.
+- **Fichiers** : `src/saas_churn/analysis/figures.py` (`tracer_taux_ordonne`, `tracer_correlations`), `tests/test_eda.py` (2 tests, 56 au total), notebook (16 cellules), `reports/figures/` : `6_6_correlations.png`, `6_6_variables_candidates.png`, `6_7_sante_compte.png`, `6_7_commentaire_csm.png`, `6_8_anciennete.png`, `6_8_cycle_annuel.png`.
+- **Constats** (jeu d'entraînement, 4 000 comptes) :
+  - redondances : six paires au-delà de 0,80 en valeur absolue. Usage (`connexions_30j`, `heures_usage_30j`, `taux_adoption_pct`) ; taille du déploiement (`sieges_souscrits`, `utilisateurs_actifs`, `revenu_mensuel_recurrent_eur`) ; formule souscrite (`delai_reponse_support_h` et `fonctionnalites_total`, −0,83) ;
+  - variables candidates : gradients réguliers du taux de churn (écart au SLA 17,8 % → 46,9 % ; rapport au tarif catalogue 40,9 % → 18,3 % ; part de fonctionnalités utilisées 50,7 % → 14,7 %). Seul `ratio_mrr` améliore l'AUC univariée de son ingrédient (0,606 contre 0,559) ; `ecart_sla_h` 0,633 contre 0,648 et `part_fonctionnalites` 0,651 contre 0,687 ;
+  - fuite : `sante_compte_fin_periode` AUC 0,998, 90,7 % de churn sous un score de 40 contre 0,3 % au-dessus, 238 comptes au score nul tous résiliés. `commentaire_csm` V de Cramér 0,295, avec **quatre** modalités quasi déterministes (100 %, 95,7 %, 1,2 %, 0,6 %) ; les 2 203 comptes sans commentaire sont au taux global. `valeur_vie_client_eur` AUC 0,583 et corrélation de rang 0,935 avec le revenu mensuel ;
+  - ancienneté : 54,7 % de churn à un mois, 37,7 % à six mois, 7 à 12 % entre dix-huit et vingt-quatre mois. Pic de 556 comptes à un mois, contre 121 à 218 pour les dix mois suivants ;
+  - échéance : **aucun cycle annuel**. Les ancienneté multiples de douze résilient à 18,9 %, sous le taux global ; le relief du profil modulo 12 disparaît en retirant les comptes d'un mois ;
+  - structure : chaque valeur d'ancienneté couvre une fenêtre de dix-neuf jours de dates de souscription, au pas de trente jours exactement. `date_souscription` se déduit de `anciennete_mois`, et non l'inverse.
+- **Choix** :
+  - `sante_compte_fin_periode` écartée par raisonnement (calculée en fin de période), la mesure ne faisant que confirmer ;
+  - `commentaire_csm` laissée ouverte : écarter la colonne entière ou n'en garder que les modalités observables en cours de période, à trancher lors de la préparation ;
+  - `valeur_vie_client_eur` écartée par construction, avec application symétrique de la règle au second cas d'usage ;
+  - variables construites ni retenues ni rejetées : l'AUC univariée ne suffit pas à trancher, la comparaison se fera en présence des autres variables ;
+  - figure des corrélations en carte divergente à échelle fixe [−1 ; 1], matrice complète plutôt que triangulaire — la redondance visuelle a été jugée moins gênante que la lecture tronquée.
+- **Correction d'un constat antérieur** : les relevés ad hoc mentionnaient deux modalités de `commentaire_csm` paraphrasant la cible. La mesure en donne quatre, deux à chaque extrémité.
+- **Vérification** :
+  - `pytest` (56), `ruff` et `mypy` sans erreur ; quatre lignes trop longues dans le notebook corrigées après la première insertion ;
+  - exécution : 0 erreur, 0 avertissement ;
+  - relecture des six figures après rendu : légende de la figure 6.7 déplacée (collision avec le sommet de la distribution), borne basse du premier cinquième ramenée au minimum observé (l'étiquette affichait « -0.00 ») ;
+  - deux tableaux ajoutés après relecture, les chiffres cités dans le texte n'étant visibles que sur les figures : valeurs par cinquième en 6.6, effectif des comptes au score nul en 6.7 ;
+  - sommaire régénéré : 15 sections, 34 sous-sections, 49 ancres, aucun lien orphelin.
+- **Commit** : non commité.
+- **Questions ouvertes** :
+  - pic à un mois d'ancienneté : campagne d'acquisition ou instantané pris après une vague d'inscriptions — indécidable avec ce seul fichier ;
+  - arbitrage de `commentaire_csm` et construction éventuelle des trois variables candidates : à la préparation.
