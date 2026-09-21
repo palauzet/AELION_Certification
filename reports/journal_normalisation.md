@@ -349,3 +349,8 @@
   - **la section 6 doit être reprise plus tard** (demande de l'utilisateur, 2026-09-21) : clarifications et révision de certaines formulations ;
   - l'export HTML signale l'absence de texte alternatif sur les dix figures — question d'accessibilité, à traiter si le livrable est diffusé en HTML ;
   - le marqueur `[à quantifier]` de 4.1 attend l'évaluation du modèle.
+
+## 2026-09-21 — Commit de l'étape E4
+
+- **Action** : commit et publication des deux entrées précédentes, qui portent la mention « non commité ».
+- **Commit** : `b76f35f` — notebook 6.9, marqueurs de la section 4, journal de bord `jdb-6`, lexique, sommaire. Poussé sur `origin/main`. Le plan EDA est achevé : étapes E1 à E4 réalisées.
