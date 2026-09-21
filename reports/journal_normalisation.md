@@ -316,3 +316,36 @@
 
 - **Action** : commit et publication du travail des quatre entrées précédentes, qui portent toutes la mention « non commité ».
 - **Commit** : `7527777` — module `saas_churn/analysis`, `tests/test_eda.py`, notebook 6.2 à 6.8, dix figures de `reports/figures/`. Poussé sur `origin/main` avec `dc66be2` et `e099d1c`, jusque-là locaux.
+
+## 2026-09-21 — Plan EDA, étape E3 (3/3) : notebook, partie 6.9
+
+- **Action** : calcul des trois mesures annoncées par les marqueurs `[à quantifier]` de la section 4, sur les 5 000 comptes.
+- **Fichiers** : notebook (5 cellules, sans figure — des tableaux suffisent).
+- **Constats** :
+  - 1 679 comptes `TPE` (33,6 %) et 162 comptes à un seul siège, ces derniers tous classés TPE (4.6.1) ;
+  - k-anonymat (4.6.3) : avec secteur, pays, taille et formule, 657 combinaisons et 136 comptes uniques (2,7 %) ; en ajoutant l'ancienneté, 3 385 combinaisons et 2 508 comptes uniques (50,2 %). Le k vaut 1 dans les deux cas ;
+  - 4 015 clients établis en France, Allemagne, Belgique ou Espagne, dont 1 982 hébergés hors UE (49,4 %) : 995 sur `us-e1`, 987 sur `ap-s1` (4.6.6) ;
+  - répartition des datacenters quasi uniforme dans chaque pays, autour de 25 % : l'hypothèse ouverte en 4.6.6 — affectation indépendante du pays — est confirmée, et rejoint l'absence de lien avec la cible constatée en 6.5.
+- **Choix** :
+  - mesures faites sur les 5 000 comptes, exception annoncée en 6.1 : elles ne font pas intervenir la cible et décrivent le fichier tel qu'il sera traité en exploitation ;
+  - `code_datacenter` : deux lectures laissées ouvertes (infrastructure réellement indifférente à la localisation, ou variable sans signification), sans exclusion, conformément à 4.8 ;
+  - le k-anonymat est lu **avec** la part de comptes uniques : un seul compte isolé suffit à ramener le k à 1, la part mesure l'ampleur réelle.
+- **Vérification** : `pytest` (56), `ruff`, `mypy` sans erreur ; exécution 0 erreur, 0 avertissement ; sommaire régénéré (15 sections, 35 sous-sections, 50 ancres, aucun orphelin). Tableau du k-anonymat repris après relecture : les entiers s'affichaient en décimaux.
+- **Commit** : non commité.
+- **Questions ouvertes** : les marqueurs `[à quantifier]` de 4.6.1, 4.6.3 et 4.6.6 ne sont pas encore remplacés — c'est l'objet de l'étape E4, avec le journal de bord de la section 6, le lexique et le renvoi de fin de section. Le marqueur de 4.1 attend un modèle entraîné.
+
+## 2026-09-21 — Plan EDA, étape E4 : section 4, journal de bord, lexique, sommaire
+
+- **Action** : report des mesures dans la section 4, rédaction du journal de bord de la section 6, complément du lexique, renvoi de fin de section, régénération du sommaire.
+- **Fichiers** : notebook — cellule de la section 4, journal de bord en annexe (ancre `jdb-6`), lexique, cellule de renvoi `eda-6-renvoi`, sommaire.
+- **Détail** :
+  - trois marqueurs `[à quantifier]` remplacés par la mesure obtenue, formulés sans renvoi numéroté (« mesure faite lors de l'analyse exploratoire ») ; il reste deux occurrences dans la section 4, la phrase d'introduction et le marqueur de 4.1, qui attend un modèle entraîné ;
+  - le point laissé ouvert du journal de bord de la section 4 est mis à jour en conséquence ;
+  - journal de bord de la section 6 : sept entrées au format établi — découpage avant exploration, comblement simple des manquants, conservation des variables faiblement liées, report de l'arbitrage sur les variables construites, fuite écartée par raisonnement, commentaire de suivi laissé en suspens, risque générique assumé — plus deux points laissés ouverts ;
+  - lexique : 15 termes ajoutés aux termes techniques ; le tableau a été retrié en entier, l'insertion initiale ayant placé six entrées avant `Bronze / silver / gold` et trois avant `Test A/B`.
+- **Vérification** : `pytest` (56), `ruff`, `mypy` sans erreur ; sommaire 15 sections, 35 sous-sections, 50 ancres, aucun lien orphelin ; export HTML de contrôle : ancres `jdb-2` à `jdb-6` et `sec-6-9` présentes, renvoi vers `jdb-6` résolu. Aucune cellule de code modifiée, l'exécution précédente reste valide.
+- **Commit** : non commité.
+- **Questions ouvertes** :
+  - **la section 6 doit être reprise plus tard** (demande de l'utilisateur, 2026-09-21) : clarifications et révision de certaines formulations ;
+  - l'export HTML signale l'absence de texte alternatif sur les dix figures — question d'accessibilité, à traiter si le livrable est diffusé en HTML ;
+  - le marqueur `[à quantifier]` de 4.1 attend l'évaluation du modèle.
