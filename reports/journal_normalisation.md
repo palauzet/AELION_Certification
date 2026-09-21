@@ -384,3 +384,8 @@
 - **Vérification** : exécution 0 erreur, 0 avertissement ; `pytest` (56), `ruff`, `mypy` sans erreur ; sommaire régénéré, 50 ancres, aucun orphelin.
 - **Commit** : non commité.
 - **Questions ouvertes** : relecture des entrées de journal de bord des sections 2 à 4, toujours en attente. L'étape P est terminée pour le reste.
+
+## 2026-09-21 — Commit de la passe de cohérence
+
+- **Action** : commit des trois entrées précédentes, sans publication.
+- **Commit** : `9ebac71` — mesure du lien `plan` × `taille_entreprise`, correction de 6.8, hypothèses des sections 2 et 3 marquées comme résolues, huit reformulations de la section 6, note sur les valeurs manquantes déplacée dans `reports/`. Non poussé.
