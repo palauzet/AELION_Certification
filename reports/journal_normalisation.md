@@ -311,3 +311,8 @@
 - **Questions ouvertes** :
   - pic à un mois d'ancienneté : campagne d'acquisition ou instantané pris après une vague d'inscriptions — indécidable avec ce seul fichier ;
   - arbitrage de `commentaire_csm` et construction éventuelle des trois variables candidates : à la préparation.
+
+## 2026-09-21 — Commit des étapes E2 et E3
+
+- **Action** : commit et publication du travail des quatre entrées précédentes, qui portent toutes la mention « non commité ».
+- **Commit** : `7527777` — module `saas_churn/analysis`, `tests/test_eda.py`, notebook 6.2 à 6.8, dix figures de `reports/figures/`. Poussé sur `origin/main` avec `dc66be2` et `e099d1c`, jusque-là locaux.
