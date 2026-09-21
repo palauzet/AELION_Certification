@@ -354,3 +354,33 @@
 
 - **Action** : commit et publication des deux entrées précédentes, qui portent la mention « non commité ».
 - **Commit** : `b76f35f` — notebook 6.9, marqueurs de la section 4, journal de bord `jdb-6`, lexique, sommaire. Poussé sur `origin/main`. Le plan EDA est achevé : étapes E1 à E4 réalisées.
+
+## 2026-09-21 — Passe de cohérence, étapes P1 et P2
+
+- **Action** : inventaire des points non résolus (consigné dans le plan), puis traitement de ceux qui ne demandent pas d'arbitrage éditorial.
+- **Fichiers** : notebook — cellules `eda-6-6-texte`, `eda-6-6-categorielles` (nouvelle), `eda-6-6-lecture`, `eda-6-8-lecture`, `13ae0d54` (section 2), `927f314d` (section 3), journal de bord en annexe ; `note_valeurs_manquantes.md` déplacée dans `reports/` et complétée.
+- **Promesse tenue** : 6.5 annonçait que le lien entre `plan` et `taille_entreprise` serait examiné avec les redondances, et 6.6 ne le faisait pas. Mesure ajoutée : **V de Cramér de 0,36** entre les deux, bien au-dessus du lien de chacune avec la résiliation (0,13 et 0,07) ; 55 % des TPE souscrivent Starter, 48 % des grandes entreprises souscrivent Enterprise. Aucun code nouveau, `eda.v_de_cramer` acceptait déjà un second argument.
+- **Correction factuelle** : 6.8 présentait l'ancienneté comme « le lien le plus net de toute la section une fois la fuite mise de côté (AUC 0,714) ». C'est faux — `nb_integrations` atteint 0,762 en 6.4. Reformulé en « deuxième rang des variables prises isolément ».
+- **Audit des promesses de la section 6** : toutes les autres annonces d'examen ultérieur renvoient à la préparation ou à l'importance des variables, sections encore à écrire. Aucune autre promesse non tenue.
+- **Sections 2 et 3** : trois hypothèses tranchées depuis sont marquées comme telles, en italique et sans réécrire le texte d'origine — usage de l'échantillon (confirmé en 5.5), un enregistrement par client (confirmé en 5.4), risque à l'échéance contractuelle (vérifié et non retenu, 6.8). Même traitement pour la ligne de preuve de l'entrée 1 du journal de bord de la section 3.
+- **Alternatives écartées** : réécrire les sections 2 et 3 à la lumière des résultats. Rejeté : elles ont été rédigées avant tout contact avec les données, et cette chronologie a de la valeur. On marque la résolution, on n'efface pas le raisonnement daté.
+- **Vérification** : `pytest` (56), `ruff`, `mypy` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; sommaire 50 ancres, aucun orphelin.
+- **Commit** : non commité.
+- **Questions ouvertes** : huit propositions de clarification et de reformulation de la section 6 soumises à l'utilisateur (étape P1, second volet) ; relecture des entrées de journal de bord des sections 2 à 4 toujours en attente.
+
+## 2026-09-21 — Passe de cohérence, étape P1 : reformulations de la section 6
+
+- **Action** : application des huit propositions de clarification soumises à l'utilisateur, toutes validées.
+- **Fichiers** : notebook — `eda-intro`, `eda-6-1-texte`, `eda-6-2-lecture`, `eda-6-4-lecture`, `eda-6-5-lecture`, `eda-6-6-texte`, `eda-6-6-candidates`, `eda-6-9-lecture`, journal de bord en annexe, sommaire.
+- **Détail** :
+  - l'introduction de la section omettait le découpage et l'ancienneté dans son énumération ;
+  - 6.1 annonçait une exception portant sur les « effectifs par segment », alors que 6.9 compte des TPE et des comptes à un seul siège ;
+  - 6.4 : « aucune n'approche 1 » vaut pour les quinze variables examinées là, pas pour toutes — 6.7 en montre une à 0,998 ;
+  - 6.5 : le dégradé par taille omettait les PME (27,3 %), qui s'intercalent entre les TPE et les ETI ;
+  - 6.6 : un seul terme, « variables candidates », dans le titre, le texte, le tableau et le journal de bord — « variables construites » reste réservé à la couche gold, où elles sont effectivement construites ;
+  - 6.2 : déséquilibre qualifié de « modéré », formulation plus courte ;
+  - 6.9 : la seconde lecture de `code_datacenter` reprend les termes de 4.6.6 — « sans lien avec la réalité métier » — plutôt que de prêter une intention à la construction du fichier.
+- **Choix non appliqué, et assumé** : 6.7 garde ses deux options ouvertes sur `commentaire_csm`. L'exploration constate, la préparation décide ; annoncer la décision en 6.7 brouillerait ce partage.
+- **Vérification** : exécution 0 erreur, 0 avertissement ; `pytest` (56), `ruff`, `mypy` sans erreur ; sommaire régénéré, 50 ancres, aucun orphelin.
+- **Commit** : non commité.
+- **Questions ouvertes** : relecture des entrées de journal de bord des sections 2 à 4, toujours en attente. L'étape P est terminée pour le reste.

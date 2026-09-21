@@ -116,4 +116,16 @@ Rappel de méthode : tout comblement **fondé sur une statistique** — médiane
 | Manquant **aléatoire conditionnellement** (MAR, *missing at random*) | L'absence dépend d'autres colonnes observées — par exemple, `csat` plus souvent absent pour un plan donné. |
 | Manquant **non aléatoire** (MNAR, *missing not at random*) | L'absence dépend de la valeur qui manque elle-même — par exemple, les clients les plus insatisfaits ne donnent pas leur note. |
 
-Ces termes ne sont pas encore employés dans le notebook ; ils entreront dans le lexique avec l'analyse exploratoire.
+Ces termes servent ici à cadrer le raisonnement. Ils ne sont finalement pas employés dans le notebook, et n'ont donc pas été ajoutés à son lexique.
+
+## 10. Ce que l'analyse exploratoire a donné
+
+Le test annoncé au point 7 a été mené en 6.3, sur le jeu d'entraînement.
+
+- Pour aucune des neuf colonnes les comptes où la valeur manque ne résilient différemment des autres : la plus petite p-valeur brute est de 0,13, et toutes les p-valeurs ajustées par la correction de Holm valent 1.
+- L'absence n'est pas davantage liée aux segments : sur trente-quatre couples colonne × segment, trois p-valeurs brutes passent sous 5 %, aucune ne résiste à la correction.
+- Le vide de `commentaire_csm`, traité à part, ne se distingue pas non plus : 27,3 % de résiliations contre 28,8 %.
+
+C'est la première ligne du tableau de décision du point 8 : **comblement simple, sans indicateur de valeur manquante**, et recalcul exact pour `taux_adoption_pct`.
+
+Une réserve, écrite telle quelle dans le notebook : ce résultat est *compatible* avec un retrait au hasard sans le démontrer. Avec 124 à 409 valeurs manquantes par colonne, les intervalles de confiance restent larges et un écart de quelques points passerait inaperçu. L'hypothèse MCAR n'est donc pas prouvée ; c'est simplement qu'aucun indice ne permet de traiter l'absence d'une valeur comme une information sur le compte.
