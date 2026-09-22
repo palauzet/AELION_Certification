@@ -558,3 +558,9 @@
 - **Vérification** : `pytest` (92), `ruff`, `mypy` sans erreur ; les trois commandes exécutées sur les fichiers réels produisent trois entrées ; **manifeste identique après une seconde construction**, vérifié par comparaison de fichiers.
 - **Commit** : non commité.
 - **Questions ouvertes** : aucune. Le plan de normalisation est achevé.
+
+## 2026-09-22 — Commit de l'étape G4
+
+- **Action** : commit du code, puis régénération du manifeste sur un arbre propre, puis commit du manifeste — la séquence que le dispositif impose.
+- **Commits** : `5ad6da2` (chaîne autonome, lot de scoring, manifeste) et le présent commit du manifeste. Le manifeste publié porte `modifications_locales: false` et la révision `5ad6da2`, celle qui a effectivement produit les tables.
+- **Vérification avant commit** : `pytest` (92), `ruff`, `mypy` sans erreur ; trois commandes exécutées sur les fichiers réels.

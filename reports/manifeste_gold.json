@@ -1,0 +1,127 @@
+{
+  "churn": {
+    "code": {
+      "modifications_locales": false,
+      "revision": "5ad6da283eb7ec89dd31f53049fe03342dd41ce8"
+    },
+    "colonnes": [
+      "jour_souscription",
+      "secteur",
+      "pays",
+      "taille_entreprise",
+      "plan",
+      "anciennete_mois",
+      "sieges_souscrits",
+      "utilisateurs_actifs",
+      "taux_adoption_pct",
+      "connexions_30j",
+      "heures_usage_30j",
+      "fonctionnalites_total",
+      "fonctionnalites_utilisees",
+      "nb_integrations",
+      "derniere_connexion_jours",
+      "tickets_support_90j",
+      "delai_reponse_support_h",
+      "csat",
+      "retards_paiement_12m",
+      "revenu_mensuel_recurrent_eur",
+      "couleur_theme_interface",
+      "code_datacenter",
+      "groupe_experimentation",
+      "churn",
+      "ecart_sla_h",
+      "ratio_mrr",
+      "part_fonctionnalites"
+    ],
+    "date_extraction": "2025-02-15",
+    "empreinte": "93d549634809481d3cc9720ae18bb0ad5953883b6f378f9e0b0eac30e1a16837",
+    "lignes": 5000,
+    "sources": {
+      "clients": "2fc45e8c3c74d3ddcdbda162c5bb50184587201b46d877cc06742afd13063844",
+      "plans": "c94f6f52652532c578cb7a44d752b8b197ef84f5e6c6e17a58579fa195e9ad08"
+    }
+  },
+  "clv": {
+    "code": {
+      "modifications_locales": true,
+      "revision": "5ad6da283eb7ec89dd31f53049fe03342dd41ce8"
+    },
+    "colonnes": [
+      "jour_souscription",
+      "secteur",
+      "pays",
+      "taille_entreprise",
+      "plan",
+      "anciennete_mois",
+      "sieges_souscrits",
+      "utilisateurs_actifs",
+      "taux_adoption_pct",
+      "connexions_30j",
+      "heures_usage_30j",
+      "fonctionnalites_total",
+      "fonctionnalites_utilisees",
+      "nb_integrations",
+      "derniere_connexion_jours",
+      "tickets_support_90j",
+      "delai_reponse_support_h",
+      "csat",
+      "retards_paiement_12m",
+      "revenu_mensuel_recurrent_eur",
+      "couleur_theme_interface",
+      "code_datacenter",
+      "groupe_experimentation",
+      "valeur_vie_client_eur",
+      "ecart_sla_h",
+      "ratio_mrr",
+      "part_fonctionnalites"
+    ],
+    "date_extraction": "2025-02-15",
+    "empreinte": "69d3ee4e79fa3ead3afa4240d04fc2f80f07fe5656780c57d7d37dc0634dcbfd",
+    "lignes": 5000,
+    "sources": {
+      "clients": "2fc45e8c3c74d3ddcdbda162c5bb50184587201b46d877cc06742afd13063844",
+      "plans": "c94f6f52652532c578cb7a44d752b8b197ef84f5e6c6e17a58579fa195e9ad08"
+    }
+  },
+  "scoring": {
+    "code": {
+      "modifications_locales": true,
+      "revision": "5ad6da283eb7ec89dd31f53049fe03342dd41ce8"
+    },
+    "colonnes": [
+      "jour_souscription",
+      "secteur",
+      "pays",
+      "taille_entreprise",
+      "plan",
+      "anciennete_mois",
+      "sieges_souscrits",
+      "utilisateurs_actifs",
+      "taux_adoption_pct",
+      "connexions_30j",
+      "heures_usage_30j",
+      "fonctionnalites_total",
+      "fonctionnalites_utilisees",
+      "nb_integrations",
+      "derniere_connexion_jours",
+      "tickets_support_90j",
+      "delai_reponse_support_h",
+      "csat",
+      "retards_paiement_12m",
+      "revenu_mensuel_recurrent_eur",
+      "couleur_theme_interface",
+      "code_datacenter",
+      "groupe_experimentation",
+      "ecart_sla_h",
+      "ratio_mrr",
+      "part_fonctionnalites"
+    ],
+    "date_extraction": "2025-02-15",
+    "empreinte": "dbc8aa3d7d23d9ada8f8915240af20d0a6143fc1af3113c5a16f38d053c2845b",
+    "lignes": 50,
+    "sources": {
+      "clients": "680f5371c406f47a3a67f1611cb016c17efd61e93a52d1b4b8dbd3a39dc2f296",
+      "plans": "c94f6f52652532c578cb7a44d752b8b197ef84f5e6c6e17a58579fa195e9ad08"
+    }
+  }
+}
