@@ -646,3 +646,9 @@ Conclure qu'une variable est un leurre à partir d'une importance individuelle s
 - **Leçon** : le même mot désignait deux niveaux différents, dans deux documents lus ensemble. L'ambiguïté était invisible à l'écriture et immédiate à la lecture.
 - **Vérification** : `ruff` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; dtypes relevés sur la table produite.
 - **Commit** : non commité.
+
+## 2026-09-22 — Commit de la partie 7.4 et du dictionnaire gold
+
+- **Action** : commit des sept entrées précédentes, sans publication.
+- **Commit** : `9eaffba` — partie 7.4 « Transformations laissées au pipeline » (échelle et encodage), renumérotation de 7.5 et 7.6, journal de bord renuméroté, dictionnaire des données complété de la couche gold, levée de l'ambiguïté sur « catégoriel ». Non poussé.
+- **Vérification avant commit** : `pytest` (92), `ruff`, `mypy` sans erreur.
