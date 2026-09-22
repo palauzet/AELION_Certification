@@ -564,3 +564,85 @@
 - **Action** : commit du code, puis régénération du manifeste sur un arbre propre, puis commit du manifeste — la séquence que le dispositif impose.
 - **Commits** : `5ad6da2` (chaîne autonome, lot de scoring, manifeste) et le présent commit du manifeste. Le manifeste publié porte `modifications_locales: false` et la révision `5ad6da2`, celle qui a effectivement produit les tables.
 - **Vérification avant commit** : `pytest` (92), `ruff`, `mypy` sans erreur ; trois commandes exécutées sur les fichiers réels.
+
+## 2026-09-22 — Relecture des entrées de journal de bord des sections 2 à 4
+
+- **Action** : relecture par l'utilisateur des entrées `jdb-2` à `jdb-4`, en attente depuis le 2026-09-15.
+- **Résultat** : validées sans modification. La question ouverte est close.
+- **Constat relevé au passage** : 4.3 annonce que `retards_paiement_12m` « permettra d'examiner plus tard si une partie du churn observé » est involontaire. Rien ne l'examine à ce jour — seconde promesse du notebook restée sans suite, après celle de 6.5 traitée le 2026-09-21. À trancher : l'examiner lors de la mesure des impacts, ou retirer l'annonce de 4.3.
+- **Commit** : non commité.
+
+## 2026-09-22 — Encodage des variables catégorielles, et dictionnaire des données
+
+- **Action** : comblement des deux manques relevés en faisant le point sur la préparation.
+- **Manque 1 — l'encodage n'était évoqué nulle part.** La section 7 traitait une transformation dépendante du modèle, la compression logarithmique, et passait l'autre sous silence. Une partie **7.4 « Transformations laissées au pipeline »** regroupe désormais les deux ; les anciennes 7.4 et 7.5 deviennent 7.5 et 7.6, et le journal de bord est renuméroté en conséquence.
+- **Contenu ajouté** : les trois familles d'encodage et ce que chacune coûte ; le comptage des modalités — **42 colonnes pour 8 variables**, donc un encodage disjonctif abordable ; et la mise en garde sur l'**encodage par la cible**, qui remplace une modalité par une statistique calculée sur `churn` et ferait entrer la cible dans les variables explicatives. Choix retenu, à confirmer par la comparaison des modèles : disjonctif par défaut, ordinal envisageable pour `plan` seul, pas d'encodage par la cible.
+- **Redondance supprimée** : les raisons de ne pas inscrire ces transformations en gold étaient énoncées deux fois. Les deux raisons communes ouvrent maintenant 7.4 ; la lecture de l'échelle ne garde que celle qui lui est propre, la lisibilité d'un revenu en logarithme.
+- **Manque 2 — le dictionnaire des données ne décrivait que bronze.** `reports/dictionnaire_donnees.md` gagne une partie « Couche gold » : dimensions, répartition des colonnes (24 des 29 variables d'origine, cible comprise, plus 3 construites, moins 5 exclues ou passées en index), définition et manquants des trois variables construites, et renvoi à `leakage.py` pour les motifs d'exclusion, qui ne sont pas recopiés.
+- **Vérification** : `pytest` (92), `ruff`, `mypy` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; sommaire 41 sous-sections, 56 ancres, aucun orphelin ; comptes de colonnes vérifiés sur la table produite plutôt qu'estimés — une première rédaction annonçait 23 reprises au lieu de 24.
+- **Commit** : non commité.
+- **Questions ouvertes** : les trois arbitrages restants — axes éthiques 4.3 à 4.5, churn involontaire annoncé en 4.3, texte alternatif des figures.
+
+## 2026-09-22 — Dictionnaire gold par variable, et illustration de l'encodage
+
+- **Action** : reprise de la partie « couche gold » du dictionnaire et ajout d'une illustration chiffrée de l'encodage, à la suite de trois remarques de l'utilisateur.
+- **Remarque 1 — tableaux mal construits.** Les tableaux ajoutés la veille n'étaient pas alignés, contrairement au reste du document. Ils sont régénérés avec des colonnes de largeur constante.
+- **Remarque 2 — pas de dictionnaire pour gold.** Le texte décrivait la couche en agrégat sans lister les variables : ce n'était pas un dictionnaire. Une table **par variable** le remplace — 27 lignes, plus celle qui distingue `clv` —, avec type, origine (silver, complétée, construite, cible) et nombre de manquants. Elle est **générée depuis la table produite**, donc sans risque d'écart avec la réalité. S'y ajoutent une table des variables construites et une table des colonnes retirées avec leur motif résumé, les motifs complets restant dans `leakage.py`.
+- **Remarque 3 — l'encodage n'était pas compréhensible.** Le texte donnait des principes sans jamais montrer un résultat. Une illustration est ajoutée : un compte de chaque formule, avec la même variable `plan` encodée des trois façons côte à côte. Le paragraphe suivant dit ce que chacune **affirme** au modèle, et la mise en garde renvoie désormais à la colonne visible — « par la cible » ne contient rien d'autre que du `churn` recopié modalité par modalité.
+- **Vérification** : `pytest` (92), `ruff` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; sommaire 56 ancres, aucun orphelin ; table du dictionnaire produite à partir de `data/gold/churn.parquet`, non saisie à la main.
+- **Commit** : non commité.
+
+## 2026-09-22 — Précautions liées à l'encodage disjonctif
+
+- **Action** : complément de 7.4, à la suite d'une objection de l'utilisateur — l'encodage disjonctif ne fait-il pas disparaître de l'information, la plupart des cases valant zéro ?
+- **Réponse, et ce qu'elle change dans le texte** : non, l'information est dans la colonne qui porte le 1, et les zéros éteignent les autres modalités pour ne laisser passer que le coefficient de la bonne. Une phrase le dit désormais explicitement, là où le texte laissait la question ouverte.
+- **Deux précautions ajoutées** :
+  - **colinéarité parfaite** — les colonnes d'une même variable somment à 1, donc avec une constante les coefficients ne sont plus identifiables. On retire une modalité de référence, ou l'on régularise ;
+  - **dilution de l'importance** — et celle-ci engage une promesse du notebook. 4.8 prévoit de démontrer les leurres par l'importance des variables ; `secteur` éclatée en huit colonnes verrait son importance répartie entre elles et paraîtrait négligeable pour une raison purement technique. Les colonnes devront être **regroupées par variable d'origine** au moment d'interpréter, sans quoi l'encodage fausserait la démonstration qu'il sert. Point à ne pas oublier au moment de l'explicabilité.
+- **Deux risques écartés, mesure à l'appui** : la plus petite modalité compte 200 comptes, donc pas de colonne presque constante — le tableau des modalités affiche désormais cette valeur plutôt que de laisser l'affirmation sans preuve. Et une modalité inconnue ne peut pas atteindre l'encodeur, la construction silver s'arrêtant avant.
+- **Vérification** : `pytest` (92), `ruff` sans erreur ; exécution 0 erreur, 0 avertissement ; sommaire 56 ancres, aucun orphelin.
+- **Commit** : non commité.
+
+## 2026-09-22 — Comment regrouper les variables au moment de l'explicabilité
+
+Note préparatoire, à reprendre lors de l'analyse d'importance des variables. Deux questions de regroupement se posent, et elles n'ont pas la même réponse.
+
+### 1. Regroupement technique : colonnes disjonctives vers leur variable d'origine
+
+- **Méthode retenue : l'éviter.** L'importance par permutation s'applique à un estimateur, et un pipeline en est un. Lancée sur le **pipeline complet** avec la table gold telle quelle, elle permute la colonne brute — `secteur` — que le pipeline ré-encode ensuite. On obtient une importance **par variable d'origine, par construction**, sans regroupement.
+- Le regroupement redevient nécessaire pour les importances internes du modèle : coefficients d'une régression, `feature_importances_` d'un arbre, valeurs SHAP, toutes postérieures à l'encodage. Les valeurs SHAP étant additives, la somme sur un groupe est légitime.
+- **Ne pas découper les noms de colonnes**, vérifié sur nos données le 2026-09-22 : `plan_Starter` se découpe bien, mais `jour_souscription_lundi` donne `jour` / `souscription_lundi` et `code_datacenter_eu-w1` donne `code` / `datacenter_eu-w1`. Deux de nos huit variables catégorielles portent un `_` dans leur nom.
+- **Source fiable : l'encodeur.** `OneHotEncoder.categories_` donne, dans l'ordre des colonnes d'entrée, les modalités de chacune — mesuré `[4, 7, 4]` sur `plan`, `jour_souscription`, `code_datacenter`. Les groupes se construisent **par position**, en découpant la sortie selon ces longueurs.
+
+### 2. Regroupement de fond : variables qui se partagent le mérite
+
+- L'importance par permutation **sous-estime les variables corrélées** : permuter `connexions_30j` ne fait presque rien baisser, le modèle retrouvant l'information dans `heures_usage_30j`. Les deux paraissent négligeables alors qu'elles portent un signal essentiel.
+- Les blocs sont déjà mesurés en 6.6 : usage (`connexions_30j`, `heures_usage_30j`, `taux_adoption_pct` — 0,95, 0,88, 0,84) ; taille du déploiement (`sieges_souscrits`, `utilisateurs_actifs`, `revenu_mensuel_recurrent_eur` — 0,95, 0,81) ; formule souscrite (`plan` et `taille_entreprise`, V de Cramér 0,36).
+- **Faire les deux mesures** : permutation colonne par colonne pour le détail, permutation du bloc entier pour trancher — la seconde mesure ce que coûte la perte de l'information, non celle d'une colonne remplaçable.
+
+### Conséquence pour la démonstration promise en 4.8
+
+Conclure qu'une variable est un leurre à partir d'une importance individuelle suppose de pouvoir affirmer que sa faiblesse ne vient **ni de la fragmentation par l'encodage, ni du partage avec une variable corrélée**. Les cinq leurres présumés sont confortables de ce point de vue — `couleur_theme_interface`, `groupe_experimentation`, `code_datacenter` et `pays` n'appartiennent à aucun bloc corrélé, et 6.9 a montré que le datacenter est réparti indépendamment du pays. La démonstration devrait donc être propre, mais c'est une vérification à faire, pas une évidence.
+
+- **Commit** : non commité.
+
+## 2026-09-22 — Encodage : la voie native pour les modèles à base d'arbres
+
+- **Action** : la conclusion de 7.4 annonçait un encodage disjonctif par défaut. Elle est reprise et structurée **par famille de modèles**.
+- **Déclencheur** : comparaison avec un projet antérieur dont la fiche de modèle justifiait de ne pas mettre à l'échelle — « inutile pour un modèle à base d'arbres » — puis appliquait un encodage disjonctif, qui est le réglage par défaut des modèles *linéaires*. Le raisonnement y était asymétrique : si les arbres se moquent de l'échelle, la question de l'encodage mérite le même examen.
+- **Ce qui a été vérifié plutôt que supposé** : XGBoost 3.3.0, déjà présent dans les dépendances du projet, accepte une colonne catégorielle sans encodage, `enable_categorical` valant `True` par défaut ; un entraînement direct sur une telle colonne a été exécuté avec succès. `HistGradientBoostingClassifier` de scikit-learn offre le même mécanisme.
+- **Conclusion réécrite** : disjonctif pour un modèle linéaire ; **aucun encodage** pour un modèle à base d'arbres, les bibliothèques récentes cherchant à chaque coupure la meilleure partition des modalités — le disjonctif leur ferait consommer de la profondeur et fragmenterait l'importance des variables ; pas d'encodage par la cible dans les deux cas. `plan` reste le seul candidat à un encodage ordinal, au prix d'une hypothèse de monotonie en son prix.
+- **Conséquence pour la note du jour sur le regroupement des variables** : sans colonnes indicatrices, il n'y a rien à regrouper pour lire l'importance d'un modèle à base d'arbres. Le regroupement technique ne concerne que la ligne de base linéaire ; le regroupement par bloc corrélé, lui, reste nécessaire dans les deux cas.
+- **Note d'implémentation** : les colonnes gold sont en type chaîne ; une conversion en type catégoriel sera nécessaire, ligne à ligne et sans enjeu de fuite.
+- **Divergences relevées avec le projet antérieur, sans jugement** : `handle_unknown='ignore'` rabat silencieusement une modalité inconnue sur la référence, là où notre chaîne s'arrête en amont ; et l'imputation par la modalité la plus fréquente, là où nous avons retenu une modalité explicite — notre raison étant l'engagement de 4.9 sur le suivi des écarts entre segments, que 250 secteurs réattribués fausseraient.
+- **Vérification** : `ruff` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; sommaire 56 ancres, aucun orphelin.
+- **Commit** : non commité.
+
+## 2026-09-22 — Levée d'une ambiguïté sur le mot « catégoriel »
+
+- **Signalé par l'utilisateur** : le dictionnaire affiche « catégoriel » pour huit colonnes de gold, alors que 7.4 venait d'annoncer qu'une « conversion en type catégoriel » serait nécessaire. Contradiction apparente.
+- **Constat** : aucune modification des données. Le mot était employé dans deux sens — la **nature métier** de la variable dans le dictionnaire, le **type de stockage `category` de pandas** dans ma phrase de 7.4. Vérifié : les huit colonnes sont en `string[python]`, aucune n'est au dtype `category`.
+- **Correction** : 7.4 nomme désormais explicitement le type de stockage `category` attendu par les bibliothèques de gradient boosting, et distingue le stockage actuel (`string`). Les notes de lecture du dictionnaire précisent que « catégoriel » y qualifie une variable dont les valeurs sont des modalités, quel que soit son stockage, et rappellent le dtype réel.
+- **Leçon** : le même mot désignait deux niveaux différents, dans deux documents lus ensemble. L'ambiguïté était invisible à l'écriture et immédiate à la lecture.
+- **Vérification** : `ruff` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; dtypes relevés sur la table produite.
+- **Commit** : non commité.

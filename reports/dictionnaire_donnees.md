@@ -57,8 +57,89 @@
 | 5   | `quota_stockage_go`          | entier | Quota de stockage (Go)             | 10, 100, 500, 2000                 |
 | 6   | `support_dedie`              | texte  | Support dédié (Oui/Non)            | Non, Non, Oui, Oui                 |
 
+## Couche gold — `data/gold/churn.parquet` et `clv.parquet`
+
+Tables produites par `churn-prepare` (cf. [`README.md`](../README.md)), **non versionnées** : elles
+se reconstruisent à l'identique depuis `data/bronze/`, le code et la date d'extraction. L'empreinte
+de chacune est enregistrée dans [`manifeste_gold.json`](manifeste_gold.json), lui versionné.
+
+Chaque table compte **5 000 lignes et 27 colonnes** : 26 variables explicatives, identiques d'une
+table à l'autre, et une cible — `churn` pour l'une, `valeur_vie_client_eur` pour l'autre.
+`client_id` est en **index** et non en colonne, si bien qu'une table gold n'expose que la cible et
+les variables explicatives.
+
+### Les 27 colonnes
+
+Les descriptions sont celles du tableau bronze ci-dessus ; seules les variables construites en
+reçoivent une nouvelle, plus bas. La dernière ligne remplace `churn` dans `clv.parquet`.
+
+| #   | Variable                       | Type              | Origine                   | Manquants |
+| --- | ------------------------------ | ----------------- | ------------------------- | --------- |
+| 1   | `jour_souscription`            | catégoriel        | silver                    | —         |
+| 2   | `secteur`                      | catégoriel        | silver                    | 250       |
+| 3   | `pays`                         | catégoriel        | silver                    | 200       |
+| 4   | `taille_entreprise`            | catégoriel        | silver                    | —         |
+| 5   | `plan`                         | catégoriel        | silver                    | —         |
+| 6   | `anciennete_mois`              | entier            | silver                    | —         |
+| 7   | `sieges_souscrits`             | entier            | silver                    | —         |
+| 8   | `utilisateurs_actifs`          | entier            | silver                    | —         |
+| 9   | `taux_adoption_pct`            | décimal           | silver, complétée         | —         |
+| 10  | `connexions_30j`               | entier            | silver                    | —         |
+| 11  | `heures_usage_30j`             | décimal           | silver                    | 300       |
+| 12  | `fonctionnalites_total`        | entier            | silver                    | —         |
+| 13  | `fonctionnalites_utilisees`    | entier            | silver                    | —         |
+| 14  | `nb_integrations`              | entier (nullable) | silver                    | 200       |
+| 15  | `derniere_connexion_jours`     | entier            | silver                    | —         |
+| 16  | `tickets_support_90j`          | entier            | silver                    | —         |
+| 17  | `delai_reponse_support_h`      | décimal           | silver                    | 500       |
+| 18  | `csat`                         | entier (nullable) | silver                    | 400       |
+| 19  | `retards_paiement_12m`         | entier (nullable) | silver                    | 250       |
+| 20  | `revenu_mensuel_recurrent_eur` | décimal           | silver                    | 150       |
+| 21  | `couleur_theme_interface`      | catégoriel        | silver                    | —         |
+| 22  | `code_datacenter`              | catégoriel        | silver                    | —         |
+| 23  | `groupe_experimentation`       | catégoriel        | silver                    | —         |
+| 24  | `churn`                        | entier            | cible (churn)             | —         |
+| 25  | `ecart_sla_h`                  | décimal           | construite                | 500       |
+| 26  | `ratio_mrr`                    | décimal           | construite                | 150       |
+| 27  | `part_fonctionnalites`         | décimal           | construite                | —         |
+| 27′ | `valeur_vie_client_eur`        | décimal           | cible (valeur vie client) | —         |
+
+### Variables construites
+
+| Variable               | Définition                                                                           | Type    | Manquants              |
+| ---------------------- | ------------------------------------------------------------------------------------ | ------- | ---------------------- |
+| `ecart_sla_h`          | `delai_reponse_support_h` − `sla_reponse_h` du plan                                  | décimal | 500, hérités du délai  |
+| `ratio_mrr`            | `revenu_mensuel_recurrent_eur` / (`prix_mensuel_par_siege_eur` × `sieges_souscrits`) | décimal | 150, hérités du revenu |
+| `part_fonctionnalites` | `fonctionnalites_utilisees` / `fonctionnalites_total`                                | décimal | —                      |
+
+Une valeur manquante dans un ingrédient donne une variable construite manquante : elle n'est pas
+comblée en gold, le comblement appartenant au pipeline. Les colonnes du catalogue qui servent au
+calcul — `sla_reponse_h`, `prix_mensuel_par_siege_eur` — sont retirées ensuite, étant déductibles
+de `plan`.
+
+### Ce qui a été retiré de silver
+
+| Colonne                    | Motif                                       | Table         |
+| -------------------------- | ------------------------------------------- | ------------- |
+| `client_id`                | identifiant — passé en index                | les deux      |
+| `_ligne_source`            | lignage — numéro de ligne du fichier source | les deux      |
+| `sante_compte_fin_periode` | fuite — calculée en fin de période          | les deux      |
+| `commentaire_csm`          | fuite — date de rédaction inconnue          | les deux      |
+| `date_souscription`        | sans apport — déductible de l'ancienneté    | les deux      |
+| `date_extraction`          | sans apport — constante sur un instantané   | les deux      |
+| `valeur_vie_client_eur`    | fuite — cible du second cas d'usage         | `churn` seule |
+| `churn`                    | fuite symétrique — issue connue après coup  | `clv` seule   |
+
+Les motifs complets vivent dans `EXCLUSIONS_CHURN` et `EXCLUSIONS_CLV`
+(`src/saas_churn/data/leakage.py`), dont `justifier()` produit le tableau affiché en section 7 du
+notebook. Ils ne sont pas recopiés ici.
+
+`lot_scoring.parquet` porte les mêmes 26 variables explicatives, sans aucune cible : un lot à
+scorer ne connaît pas encore l'issue.
+
 ## Notes de lecture
 
 - Descriptions et types : reprises telles quelles depuis l'énoncé (cf. `PROJECT.md` § 2).
-- La colonne « Type » indique le type *attendu métier*, pas nécessairement le dtype lu brut par pandas (les écarts de typage/format relèvent des sections 5 et 7 du notebook).
+- La colonne « Type » indique le type *attendu métier*, pas le dtype pandas : « catégoriel » y qualifie une variable dont les valeurs sont des modalités, quel que soit son stockage — en gold, ces colonnes sont stockées en `string`, aucune n'est au dtype `category` (les écarts de typage et de format relèvent des sections 5 et 7 du notebook).
+- Mis à jour le 2026-09-22 pour la couche gold.
 - Ce document décrit les données ; il ne les analyse pas. Les jugements de qualité (leurres, piège de fuite, imputation) relèvent des sections 5 à 7 du notebook.
