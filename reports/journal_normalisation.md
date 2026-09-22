@@ -478,3 +478,9 @@
 - **Vérification** : sans objet, aucune modification du code ni du notebook.
 - **Commit** : non commité.
 - **Questions ouvertes** : le **manifeste de construction** reste non tranché ; il figure dans G4 signalé comme tel.
+
+## 2026-09-22 — Commit des étapes G1 et G2
+
+- **Action** : commit des étapes G1 et G2 et des entrées de journal associées, sans publication.
+- **Commit** : `24feefa` — `features.py`, `leakage.py`, `decoupage.py` (identifiant accepté en index), `tests/test_features.py` et `tests/test_leakage.py` (20 tests, 76 au total). Non poussé.
+- **Vérification avant commit** : `pytest` (76), `ruff`, `mypy` sans erreur.
