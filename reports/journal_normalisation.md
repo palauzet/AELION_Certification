@@ -389,3 +389,92 @@
 
 - **Action** : commit des trois entrées précédentes, sans publication.
 - **Commit** : `9ebac71` — mesure du lien `plan` × `taille_entreprise`, correction de 6.8, hypothèses des sections 2 et 3 marquées comme résolues, huit reformulations de la section 6, note sur les valeurs manquantes déplacée dans `reports/`. Non poussé.
+
+## 2026-09-22 — Étape G1 : `features.py`, recalculs et variables candidates
+
+- **Action** : implémentation des transformations gold ligne à ligne et de leurs tests.
+- **Fichiers** : `src/saas_churn/data/features.py` (`joindre_catalogue`, `recalculer_taux_adoption`, `ajouter_variables_construites`, constantes `COLONNES_CATALOGUE`, `VARIABLES_CONSTRUITES`, `DECIMALES_TAUX`), `tests/test_features.py` (10 tests, 66 au total).
+- **Choix** :
+  - **arrondi au dixième** des taux d'adoption recalculés. Les valeurs fournies le sont ; sans arrondi, les 250 lignes complétées se distingueraient des 4 750 autres à leur seule précision décimale, ce qui fabriquerait un indice artificiel ;
+  - **colonnes du catalogue retirées après calcul** : déterministes à partir de `plan`, elles n'ajouteraient rien, seul l'écart entre contracté et réalisé porte une information ;
+  - **valeur manquante propagée** : un ingrédient absent donne une variable candidate absente, jamais un zéro. Le comblement appartient au pipeline, ajusté sur l'entraînement seul ;
+  - **calcul en flottants ordinaires** : le catalogue porte des entiers nullables, dont l'arithmétique produirait un type `Float64` inutilement particulier en sortie ;
+  - **garde-fou sur la jointure** : une formule absente du catalogue, ou manquante, arrête le traitement plutôt que de produire des variables vides.
+- **Alternatives écartées** : recalculer `taux_adoption_pct` dans le pipeline plutôt qu'en gold. Rejeté — la formule est exacte et ne dépend que de la ligne, rien n'est appris ; la placer dans le pipeline laisserait croire à une imputation.
+- **Reporté à G2** : `construire_gold_churn` et `construire_gold_clv`, qui appellent les exclusions de `leakage.py`, pas encore écrit.
+- **Vérification** :
+  - `pytest` (66), `ruff`, `mypy` sans erreur ;
+  - test d'**absence d'état** : chaque ligne traitée seule donne exactement le résultat obtenu dans le lot ;
+  - exécution sur les 5 000 comptes : 250 taux d'adoption complétés, aucun manquant restant, écart maximal au calcul de 0,05 — la tolérance d'arrondi de la source ;
+  - les AUC univariées des trois variables candidates reproduisent à l'identique celles calculées dans le notebook (0,651, 0,633, 0,606) : le module et le calcul exploratoire concordent ;
+  - construction relancée deux fois : résultat identique.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune pour cette étape.
+
+## 2026-09-22 — Étape G2 : `leakage.py`, exclusions par cas d'usage
+
+- **Action** : implémentation des exclusions, des deux constructions gold et de leurs tests.
+- **Fichiers** : `src/saas_churn/data/leakage.py` (`EXCLUSIONS_CHURN`, `EXCLUSIONS_CLV`, `appliquer`, `justifier`), `src/saas_churn/data/features.py` (`preparer`, `construire_gold_churn`, `construire_gold_clv`), `src/saas_churn/data/decoupage.py` (`extraire` accepte l'identifiant en index), `tests/test_leakage.py` (10 tests, 76 au total).
+- **Choix** :
+  - **identifiant en index, pas en colonne**. Une table gold n'expose alors que la cible et les variables explicatives : `client_id` ne peut pas être sélectionné par mégarde, et reste disponible pour rattacher un score à un compte. C'est la démonstration la plus directe de l'exclusion demandée par le cahier des charges ;
+  - **un motif nommé par colonne exclue**, porté par le module et non par le texte : `justifier` produit le tableau que le notebook affichera, aucune justification n'est recopiée ;
+  - **six exclusions pour chaque table**, dont trois pour fuite. `date_souscription` est écartée pour deux raisons cumulées — déductible de l'ancienneté, et une date brute ne se généralise pas au-delà de la période d'entraînement ;
+  - **règle symétrique** : `valeur_vie_client_eur` hors du modèle de résiliation, `churn` hors du modèle de valeur vie client. Les deux tables partagent exactement les mêmes variables explicatives, ce qu'un test vérifie ;
+  - **leurres présumés conservés**, conformément à 4.8 : un test l'exige explicitement, pour que personne ne « nettoie » ces colonnes par la suite sans la démonstration attendue.
+- **Alternatives écartées** : garder `client_id` en colonne et filtrer au moment de construire les entrées du modèle. Rejeté — la table écrite sur disque porterait alors une colonne interdite, et la protection reposerait sur un appel correct plutôt que sur la structure.
+- **Défaut trouvé par une vérification, puis corrigé** : le type `string` de pandas n'est pas restitué pour un **index** relu depuis parquet — la table relue différait de la table écrite. L'index est désormais posé en chaînes Python, et un test de relecture, avertissements traités en erreurs, couvre le cas. Même famille de défaut que celui rencontré sur silver, et trouvé par le même type de test.
+- **Vérification** :
+  - `pytest` (76), `ruff`, `mypy` sans erreur ;
+  - sur les 5 000 comptes : deux tables de 27 colonnes, aucune ligne perdue, aucune colonne exclue présente, `client_id` absent des colonnes ;
+  - découpage appliqué à la table gold : 4 000 / 1 000 comptes, 28,0 % de résiliations de part et d'autre, index conservé ;
+  - parquet relu à l'identique ; construction relancée deux fois : résultat identique ;
+  - 2 900 valeurs manquantes subsistent sur 10 colonnes — attendu, leur comblement appartient au pipeline.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune pour cette étape.
+
+## 2026-09-22 — Ce qu'un nouveau jeu de données révèle (examen, sans modification)
+
+- **Action** : vérification, à la demande, du comportement de la chaîne face à une nouvelle extraction. Trois cas éprouvés en lecture seule, hors dépôt.
+- **Contexte** : la question portait d'abord sur le versionnement de la couche gold. Elle n'est pas versionnée, et ne doit pas l'être : c'est une fonction déterministe de bronze, du code et de `date_extraction`, tous versionnés — `uv.lock` compris. La règle retenue est **versionner ce qu'on ne sait pas recréer à l'identique, régénérer le reste** ; `data/decoupage.csv` en est le seul contre-exemple, parce qu'il dépend de l'algorithme de mélange de scikit-learn.
+- **Constat 1 — trou identifié.** Un lot de scoring n'a ni `churn`, ni `sante_compte_fin_periode`, ni `valeur_vie_client_eur` : ces valeurs n'existent pas au moment où l'on prédit. Sur l'échantillon amputé de ces trois colonnes, `construire_silver_clients` lève `KeyError: 'valeur_vie_client_eur'`. `cleaning` parcourt des listes de colonnes fixes et `leakage.appliquer` exige la présence de toutes les colonnes à exclure : les deux supposent un extrait complet. Le défaut est invisible aujourd'hui parce que `churn_saas_echantillon.csv` porte la cible — c'est une copie de lignes du jeu complet.
+- **Constat 2 — comportement voulu.** Une modalité absente du référentiel arrête la construction silver (`modalité hors référentiel`). C'est le bon comportement : une catégorie inédite est une décision humaine, pas quelque chose qu'un pipeline absorbe. À énoncer comme règle d'exploitation et comme point de surveillance.
+- **Constat 3 — comportement voulu, règle à écrire.** `fixer_decoupage` refuse un jeu qui ne coïncide pas exactement avec `data/decoupage.csv` (`ne couvre pas exactement les comptes fournis`). Correct pour l'épreuve, le jeu de test ne devant pas bouger. En exploitation, il faudrait une règle explicite : un compte déjà réparti garde son côté, un compte nouveau est tiré.
+- **Analyse** : aucun de ces trois points n'est un défaut de la couche gold, qui reste une fonction déterministe de ses entrées. Le mode d'échec est le bon — la chaîne s'arrête bruyamment plutôt que de produire une table silencieusement fausse.
+- **Vérification** : trois essais en lecture seule, aucun fichier du dépôt modifié.
+- **Commit** : sans objet, aucune modification.
+- **Questions ouvertes** :
+  - **élargir G4 au lot de scoring** : `churn-prepare` doit servir les deux cas et ne convertir que les colonnes présentes. À valider avant l'étape, faute de quoi le manque se découvrirait en rédigeant la section 10 ;
+  - manifeste de construction à écrire par `churn-prepare` — `date_extraction`, empreintes des CSV sources, commit du code, dimensions et **empreinte de contenu** de chaque table gold (`pd.util.hash_pandas_object`, et non un hachage du fichier, dont les octets varient d'une version de pyarrow à l'autre) ;
+  - règle d'affectation des nouveaux comptes au découpage : à énoncer en section 10, mise en œuvre hors périmètre ;
+  - modalité inconnue : à traiter comme signal de surveillance en section 13.
+
+## 2026-09-22 — Critère de versionnement d'un jeu dérivé, et condition de bascule
+
+- **Action** : formalisation du critère retenu, après confrontation à la recommandation courante selon laquelle un « gold dataset » doit toujours être versionné.
+- **Question** : faut-il stocker la couche gold sous git, ou suffit-il de figer ce qui la produit ?
+- **Critère retenu** : **si un jeu dérivé contient une information non dérivable de ses entrées versionnées, il faut le stocker ; si c'est une fonction pure de ces entrées, il faut figer la fonction et prouver le résultat.** Versionner, c'est pouvoir retrouver *ou prouver* un état, pas nécessairement en conserver une copie.
+- **Application** : notre couche gold est une fonction pure de `data/bronze/` (immuable et versionné), de `features.py`, de `leakage.py`, du paramètre `date_extraction` et de `uv.lock`. Aucune décision manuelle n'y est incorporée. Elle n'est donc pas versionnée, et n'a pas à l'être.
+- **Alternatives écartées** :
+  - commiter les parquet (222 Ko pour `gold/churn`) : un binaire régénéré change en entier à chaque exécution, et le fichier commité peut diverger en silence du code censé le produire — on échange une vérification contre une illusion ;
+  - DVC, git-lfs, Delta Lake, Iceberg : réponses à l'échelle, disproportionnées sur 5 000 lignes. Elles ont leur place en section 11 comme éléments d'une architecture cible, pas ici. À noter que DVC lui-même ne stocke sous git qu'une empreinte : c'est le principe du manifeste, avec un stockage distant en plus.
+- **Ce que la recommandation courante vise à juste titre** : les jeux **curés à la main** — annotations, corrections, sélections. Là, le fichier *est* l'information, aucun code ne le recalcule, et le versionner est obligatoire. La confusion entre jeu curé et couche calculée est ce qui fait passer une règle conditionnelle pour un absolu.
+- **Limite reconnue** : tant que le manifeste de construction n'existe pas, la reproductibilité est vraie mais **non prouvée pour une exécution donnée**. C'est le seul reproche fondé, et il se lève en G4.
+- **Condition de bascule, à surveiller** : le jour où la couche gold cesserait d'être une fonction pure — une valeur corrigée à la main, une table de correspondance saisie, un enrichissement externe non reproductible — elle devrait être versionnée comme donnée. Ce glissement se produit sans qu'on le remarque ; le critère ci-dessus est ce qui permet de le voir.
+- **Précision technique** : « identique » s'entend au sens du **contenu**. Les octets d'un parquet peuvent varier d'une version de pyarrow à l'autre à contenu égal, d'où l'empreinte de contenu (`pd.util.hash_pandas_object`) plutôt qu'un hachage de fichier dans le manifeste.
+- **Commit** : non commité.
+- **Questions ouvertes** : inchangées — manifeste et lot de scoring en G4, règles d'exploitation en sections 10 et 13.
+
+## 2026-09-22 — Élargissement de l'étape G4 au lot de scoring
+
+- **Action** : mise à jour du fichier de plan, étape G4 et section de vérification.
+- **Décision** : `churn-prepare` servira **les deux chemins** — tables d'entraînement et lot de comptes à scorer.
+- **Justification** : l'enjeu n'est pas de faire passer un fichier amputé, mais que la table d'entraînement et la table de scoring portent exactement les mêmes colonnes, produites par le même code. Une divergence de variable, d'ordre ou de convention d'arrondi ferait recevoir au modèle, en exploitation, autre chose que ce sur quoi il a appris — panne classique et silencieuse.
+- **Contenu ajouté à G4** : constante nommant les trois colonnes de fin de période, dont l'absence seule est tolérée ; assouplissement correspondant dans `leakage`, plus une fonction produisant la table de scoring ; argument explicite `--sortie churn|clv|scoring` ; test anti-dérive comparant les colonnes des deux sorties.
+- **Alternatives écartées** :
+  - détecter automatiquement le mode par l'absence de la cible — un fichier d'entraînement dont la colonne cible aurait sauté serait traité en silence comme un lot de scoring ;
+  - reporter le sujet à une étape G5 au moment de la section 10 — la ligne de commande serait écrite deux fois, et le manque se découvrirait en pleine rédaction, avec la tentation de rustiner dans le notebook, contre la règle « aucune logique de transformation dans le notebook » ;
+  - tolérer toute colonne absente — cela affaiblirait le garde-fou pour tous les extraits afin de servir un cas particulier.
+- **Plan** : inventaire des points non résolus complété de deux lignes (lot de scoring, manifeste), état d'avancement daté, et rappel des deux règles d'exploitation à énoncer en sections 10 et 13.
+- **Vérification** : sans objet, aucune modification du code ni du notebook.
+- **Commit** : non commité.
+- **Questions ouvertes** : le **manifeste de construction** reste non tranché ; il figure dans G4 signalé comme tel.

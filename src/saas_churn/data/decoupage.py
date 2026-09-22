@@ -68,12 +68,18 @@ def fixer_decoupage(clients: pd.DataFrame, chemin: Path = config.DECOUPAGE) -> p
 def extraire(clients: pd.DataFrame, decoupage: pd.DataFrame, jeu: str) -> pd.DataFrame:
     """Comptes appartenant au jeu demandé (`ENTRAINEMENT` ou `TEST`).
 
+    L'identifiant est en colonne dans silver et en index dans les tables gold, où il n'est pas une
+    variable explicative. Les deux formes sont acceptées, et chacune garde sa mise en forme.
+
     Garde-fou : un compte absent du découpage lève une erreur plutôt que d'être écarté en silence.
     """
     if jeu not in (ENTRAINEMENT, TEST):
         raise ValueError(f"jeu inconnu : {jeu!r}")
-    absents = ~clients["client_id"].isin(decoupage["client_id"])
+    en_colonne = "client_id" in clients.columns
+    identifiants = clients["client_id"] if en_colonne else clients.index.to_series()
+    absents = ~identifiants.isin(decoupage["client_id"])
     if absents.any():
         raise ValueError(f"{int(absents.sum())} compte(s) absent(s) du découpage")
     ids = decoupage.loc[decoupage["jeu"] == jeu, "client_id"]
-    return clients[clients["client_id"].isin(ids)].reset_index(drop=True)
+    extrait = clients[identifiants.isin(ids).to_numpy()]
+    return extrait.reset_index(drop=True) if en_colonne else extrait
