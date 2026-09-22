@@ -484,3 +484,37 @@
 - **Action** : commit des étapes G1 et G2 et des entrées de journal associées, sans publication.
 - **Commit** : `24feefa` — `features.py`, `leakage.py`, `decoupage.py` (identifiant accepté en index), `tests/test_features.py` et `tests/test_leakage.py` (20 tests, 76 au total). Non poussé.
 - **Vérification avant commit** : `pytest` (76), `ruff`, `mypy` sans erreur.
+
+## 2026-09-22 — Étape G3 : notebook, section 7
+
+- **Action** : rédaction et exécution de la section 7, journal de bord `jdb-7`, lexique, sommaire.
+- **Fichiers** : notebook (18 cellules ajoutées, cellule vide du gabarit retirée), journal de bord en annexe, lexique, sommaire. `data/gold/churn.parquet` et `clv.parquet` produits (non versionnés).
+- **Contenu** : 7.1 justification du nettoyage déjà effectué et des trois couches, avec quatre alternatives écartées · 7.2 valeurs manquantes, décisions colonne par colonne · 7.3 variables construites et transformations d'échelle · 7.4 exclusions selon les trois motifs de 4.8 · 7.5 tables gold et contrôles.
+- **Décisions notables** :
+  - modalité explicite « non renseigné » pour `secteur` et `pays`, plutôt que la modalité la plus fréquente, qui gonflerait un secteur de 5 % du fichier et fausserait les segments dont 4.9 promet de suivre les écarts. Cette entorse apparente au « comblement sans indicateur » de 6.3 est argumentée dans le texte ;
+  - `taille_entreprise` conservée : la retirer ne supprimerait pas l'écart, `plan` lui étant lié à 0,36, cela le rendrait seulement invisible ;
+  - `commentaire_csm` écartée en entier, l'option du sous-ensemble de modalités étant consignée avec son coût assumé.
+- **Promesse tenue** : 6.4 annonçait qu'une transformation logarithmique serait à envisager lors de la préparation. Traitée en 7.3 — le calcul est ligne à ligne, donc sans risque de fuite, mais il dépend de la famille de modèles et non de la donnée : il appartient au pipeline.
+- **Vérification** :
+  - `pytest` (76), `ruff`, `mypy` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ;
+  - contrôles affichés en 7.5 : 5 000 lignes conservées, aucune colonne exclue présente dans l'une ou l'autre table, identifiant absent des variables, variables explicatives identiques entre les deux cas d'usage, 5 leurres présumés sur 5 conservés, 2 900 valeurs manquantes laissées au pipeline ;
+  - les deux parquet sont relus à l'identique ;
+  - sommaire régénéré : 15 sections, 40 sous-sections, 55 ancres, aucun lien orphelin ; export HTML de contrôle : ancre `jdb-7` posée et renvoi résolu ;
+  - aucun renvoi numéroté vers une section non écrite dans la section 7 ni dans son journal de bord.
+- **Lexique** : quatre termes ajoutés — SLA (métier), imputation, pipeline de modélisation, transformation logarithmique. Les deux tableaux ont été retriés.
+- **Commit** : non commité.
+- **Questions ouvertes** : utilité des trois variables construites, à trancher avec un modèle ; comblement et transformation d'échelle décidés mais non appliqués, leur mise en œuvre relevant du pipeline.
+
+## 2026-09-22 — 7.3 : développement des transformations d'échelle
+
+- **Action** : le traitement de la transformation logarithmique, réduit à un paragraphe, est développé en trois cellules — explication, mesure, lecture.
+- **Fichiers** : notebook — `prep-7-3-lecture` (paragraphe retiré), `prep-7-3-echelle`, `prep-7-3-echelle-code`, `prep-7-3-echelle-lecture` (nouvelles).
+- **Contenu ajouté** : pourquoi l'échelle pose problème à un modèle à coefficients, et pourquoi standardiser n'y change rien — un compte à cent trente fois la médiane le reste ; ce que la compression change — des écarts multiplicatifs devenus additifs ; pourquoi `log(1 + x)` et non `log(x)`, plusieurs colonnes valant zéro.
+- **Mesure ajoutée** : asymétrie avant et après compression, sur les quinze variables numériques et les trois variables candidates. Calcul présenté comme exploratoire.
+- **Ce que la mesure a révélé, et qui n'était pas dans le texte initial** :
+  - la transformation ramène près de zéro les asymétries les plus fortes (4,73 → 0,38 ; 4,60 → 0,15 ; 3,57 → 0,31 ; 2,29 → 0,11), mais `derniere_connexion_jours` résiste (4,54 → 1,01) : une masse de comptes à zéro ne se comprime pas ;
+  - **deux contre-exemples** : `taux_adoption_pct`, borné et presque symétrique, devient fortement asymétrique dans l'autre sens (−0,06 → −2,40) ; `ecart_sla_h` prend des valeurs négatives jusqu'à −23,5 h, le logarithme n'y est pas défini. Appliquée en bloc, la transformation abîmerait autant qu'elle corrige ;
+  - conséquence : la restriction aux variables à minimum positif est nécessaire au calcul lui-même, sans quoi l'exécution émet des avertissements de division par zéro.
+- **Trois raisons de ne pas la placer en gold**, là où le texte initial n'en donnait qu'une : elle dépend de la famille de modèles et non de la donnée — un arbre ne découpe que sur des seuils, toute transformation croissante y est sans effet ; la table gold est partagée par les deux cas d'usage et toutes les familles de modèles ; un revenu en logarithme n'est plus lisible, alors que l'explicabilité individuelle est un garde-fou retenu en 4.9.
+- **Vérification** : exécution 0 erreur, 0 avertissement ; `pytest` (76) et `ruff` sans erreur ; sommaire inchangé, 55 ancres, aucun orphelin.
+- **Commit** : non commité.
