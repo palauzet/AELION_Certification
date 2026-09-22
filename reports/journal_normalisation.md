@@ -518,3 +518,8 @@
 - **Trois raisons de ne pas la placer en gold**, là où le texte initial n'en donnait qu'une : elle dépend de la famille de modèles et non de la donnée — un arbre ne découpe que sur des seuils, toute transformation croissante y est sans effet ; la table gold est partagée par les deux cas d'usage et toutes les familles de modèles ; un revenu en logarithme n'est plus lisible, alors que l'explicabilité individuelle est un garde-fou retenu en 4.9.
 - **Vérification** : exécution 0 erreur, 0 avertissement ; `pytest` (76) et `ruff` sans erreur ; sommaire inchangé, 55 ancres, aucun orphelin.
 - **Commit** : non commité.
+
+## 2026-09-22 — Commit de l'étape G3
+
+- **Action** : commit et publication de la section 7 et des entrées de journal associées.
+- **Commit** : `083294b` — notebook section 7 (21 cellules), journal de bord `jdb-7`, lexique, sommaire. Poussé sur `origin/main` avec `24feefa` et `23160e4`, jusque-là locaux.
