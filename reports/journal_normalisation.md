@@ -523,3 +523,38 @@
 
 - **Action** : commit et publication de la section 7 et des entrées de journal associées.
 - **Commit** : `083294b` — notebook section 7 (21 cellules), journal de bord `jdb-7`, lexique, sommaire. Poussé sur `origin/main` avec `24feefa` et `23160e4`, jusque-là locaux.
+
+## 2026-09-22 — Étape G4 : `churn-prepare`, entraînement et lot de scoring
+
+- **Action** : chaîne complète rendue exécutable sans notebook, pour les deux usages.
+- **Fichiers** : `src/saas_churn/data/preparation.py` (nouveau — `construire`, `main`), `cleaning.py` (constante `COLONNES_FIN_DE_PERIODE`, garde-fou `_a_convertir`), `leakage.py` (même assouplissement), `features.py` (`construire_lot_scoring`), `config.py` (`GOLD_LOT_SCORING`), `pyproject.toml` (`[project.scripts]` activé), `README.md`, `tests/test_preparation.py` (7 tests) et `tests/test_leakage.py` (1 test ajouté, 84 au total).
+- **Choix** :
+  - **un module dédié** plutôt qu'un `main()` dans `features.py`, comme le prévoyait le commentaire du `pyproject`. L'orchestration traverse chargement, nettoyage, variables et exclusions : elle ne relève d'aucun de ces modules en particulier ;
+  - **l'absence tolérée est nommée**, pas générale. Seules les trois colonnes de fin de période peuvent manquer ; toute autre absence reste une anomalie du fichier et arrête le traitement. Un test vérifie chacun des deux comportements ;
+  - **la cible est retirée du lot de scoring même si le fichier en porte une** — cas d'un extrait passé rejoué. Les deux situations doivent donner la même table ;
+  - **argument `--sortie` explicite**, sans détection automatique : un fichier d'entraînement dont la cible aurait sauté serait sinon traité en silence comme un lot à scorer ;
+  - `date_extraction` reste un paramètre obligatoire, jamais une constante.
+- **Vérification** :
+  - `pytest` (84), `ruff`, `mypy` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ;
+  - **test anti-dérive** : les colonnes du lot à scorer sont exactement celles de la table d'entraînement moins la cible, dans le même ordre. Vérifié aussi sur les fichiers produits ;
+  - la table produite par la ligne de commande est identique à celle construite par le notebook (`assert_frame_equal`) ;
+  - les trois commandes exécutées sur les fichiers réels : 5 000 lignes et 27 colonnes pour les deux tables gold, 50 lignes et 26 colonnes pour le lot de scoring issu de l'échantillon privé de ses colonnes de fin de période ;
+  - un fichier amputé d'une colonne ordinaire (`csat`) est bien rejeté.
+- **Commit** : non commité.
+- **Questions ouvertes** : le **manifeste de construction** reste à trancher — il figure dans le plan, signalé comme tel. Sans lui, la reproductibilité de la couche gold est vraie mais non prouvée pour une exécution donnée.
+
+## 2026-09-22 — Étape G4, complément : manifeste de construction
+
+- **Action** : `churn-prepare` inscrit désormais chaque construction dans un manifeste versionné.
+- **Fichiers** : `src/saas_churn/data/manifeste.py` (nouveau), `preparation.py` (appel et option `--sans-manifeste`), `config.py` (`MANIFESTE`), `README.md`, `tests/test_manifeste.py` (7 tests) et `tests/test_preparation.py` (1 test ajouté, 92 au total). Le manifeste lui-même : `reports/manifeste_gold.json`, 3,7 Ko pour trois tables.
+- **Contenu enregistré par sortie** : date d'extraction, empreinte SHA-256 de chaque fichier source, révision git du code et présence de modifications locales, nombre de lignes, liste des colonnes, empreinte du contenu de la table.
+- **Choix** :
+  - **aucun horodatage.** Le contenu ne change donc que si les données changent : « manifeste inchangé » signifie « tables inchangées », ce qu'une date de construction rendrait illisible en produisant un écart à chaque exécution. La date reste dans l'historique git. Un test vérifie cette propriété ;
+  - **empreinte du contenu, pas du fichier** : les octets d'un parquet varient d'une version de pyarrow à l'autre à contenu égal. Un test le vérifie par aller-retour parquet. En contrepartie, l'empreinte dépend de la fonction de hachage de pandas, dont la version est figée par `uv.lock` — limite énoncée dans la docstring du module ;
+  - **liste complète des colonnes** plutôt que leur seul nombre : un renommage ou une réorganisation apparaît alors dans le diff ;
+  - **un fichier, une entrée par sortie**, chaque exécution remplaçant la sienne : le manifeste décrit l'état courant de `data/gold/` ;
+  - option `--sans-manifeste` pour les essais, afin de ne pas salir le fichier versionné.
+- **Limite assumée** : la révision enregistrée est celle qui a produit les tables, donc antérieure au commit qui contiendra le manifeste. La séquence correcte est de commiter le code, relancer la commande, puis commiter le manifeste — auquel cas `modifications_locales` vaut `false`.
+- **Vérification** : `pytest` (92), `ruff`, `mypy` sans erreur ; les trois commandes exécutées sur les fichiers réels produisent trois entrées ; **manifeste identique après une seconde construction**, vérifié par comparaison de fichiers.
+- **Commit** : non commité.
+- **Questions ouvertes** : aucune. Le plan de normalisation est achevé.

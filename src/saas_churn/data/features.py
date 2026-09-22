@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from saas_churn import config
 from saas_churn.data import leakage
 
 # Colonnes du catalogue nécessaires aux variables construites.
@@ -95,3 +96,16 @@ def construire_gold_churn(clients: pd.DataFrame, plans: pd.DataFrame) -> pd.Data
 def construire_gold_clv(clients: pd.DataFrame, plans: pd.DataFrame) -> pd.DataFrame:
     """Table prête pour le modèle de valeur vie client, cible `valeur_vie_client_eur`."""
     return leakage.appliquer(preparer(clients, plans), leakage.EXCLUSIONS_CLV)
+
+
+def construire_lot_scoring(clients: pd.DataFrame, plans: pd.DataFrame) -> pd.DataFrame:
+    """Lot de comptes à scorer : exactement les variables de `gold/churn`, sans la cible.
+
+    Un lot à scorer n'a pas de cible — l'issue n'a pas encore eu lieu. Si le fichier en porte
+    tout de même une, cas d'un extrait passé rejoué, elle est retirée : la table doit être la
+    même dans les deux cas, faute de quoi le modèle recevrait en exploitation autre chose que ce
+    sur quoi il a appris.
+    """
+    lot = leakage.appliquer(preparer(clients, plans), leakage.EXCLUSIONS_CHURN)
+    cible = config.TARGET_CLASSIFICATION
+    return lot.drop(columns=cible) if cible in lot.columns else lot

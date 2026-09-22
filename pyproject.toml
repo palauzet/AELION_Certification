@@ -26,8 +26,10 @@ dependencies = [
     "uvicorn[standard]>=0.30",
 ]
 
-# [project.scripts] — à activer quand les modules exposeront un `main()`.
-# churn-prepare = "saas_churn.data.features:main"
+[project.scripts]
+churn-prepare = "saas_churn.data.preparation:main"
+
+# À activer quand les modules exposeront un `main()`.
 # churn-train   = "saas_churn.ml.training:main"
 # churn-tune    = "saas_churn.ml.tuning:main"
 # churn-explain = "saas_churn.ml.explain:main"

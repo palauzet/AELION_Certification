@@ -19,6 +19,7 @@ from __future__ import annotations
 import pandas as pd
 
 from saas_churn import config
+from saas_churn.data import cleaning
 
 IDENTIFIANT = config.IDENTIFIER_COLS[0]
 
@@ -57,15 +58,18 @@ EXCLUSIONS_CLV = {
 def appliquer(table: pd.DataFrame, exclusions: dict[str, str]) -> pd.DataFrame:
     """Passe l'identifiant en index et retire les colonnes exclues.
 
-    Garde-fou : une colonne attendue et absente arrête le traitement. Une exclusion silencieuse
-    qui ne s'applique plus — colonne renommée, table déjà filtrée — laisserait croire qu'une
-    protection est en place alors qu'elle ne l'est pas.
+    Garde-fou : une colonne attendue et absente arrête le traitement, sauf s'il s'agit d'une
+    colonne de fin de période, qu'un lot à scorer ne porte pas. Une exclusion silencieuse qui ne
+    s'applique plus — colonne renommée, table déjà filtrée — laisserait croire qu'une protection
+    est en place alors qu'elle ne l'est pas.
     """
     attendues = [IDENTIFIANT, *exclusions]
     absentes = [colonne for colonne in attendues if colonne not in table.columns]
-    if absentes:
-        raise ValueError(f"colonne(s) à exclure absente(s) de la table : {absentes}")
-    gold = table.set_index(IDENTIFIANT).drop(columns=list(exclusions))
+    inattendues = [c for c in absentes if c not in cleaning.COLONNES_FIN_DE_PERIODE]
+    if inattendues:
+        raise ValueError(f"colonne(s) à exclure absente(s) de la table : {inattendues}")
+    retirees = [colonne for colonne in exclusions if colonne in table.columns]
+    gold = table.set_index(IDENTIFIANT).drop(columns=retirees)
     # Index en chaînes Python : le type `string` de pandas n'est pas restitué à la relecture d'un
     # parquet, et la table relue différerait alors de la table écrite.
     gold.index = gold.index.astype(object)

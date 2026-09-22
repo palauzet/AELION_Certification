@@ -15,9 +15,14 @@ entre entraînement et test.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import pandas as pd
 
 from saas_churn.data.loaders import COLONNE_LIGNE_SOURCE
+
+# Connues seulement à la fin de la période observée : un lot à scorer ne les porte pas.
+COLONNES_FIN_DE_PERIODE = ("churn", "sante_compte_fin_periode", "valeur_vie_client_eur")
 
 # Référentiels de modalités (reports/dictionnaire_donnees.md).
 REFERENTIELS = {
@@ -160,16 +165,31 @@ def supprimer_doublons(clients: pd.DataFrame) -> pd.DataFrame:
     return resultat
 
 
+def _a_convertir(silver: pd.DataFrame, colonnes: Iterable[str]) -> list[str]:
+    """Colonnes présentes à convertir ; seule l'absence d'une colonne de fin de période passe.
+
+    Un lot à scorer n'a ni `churn`, ni `sante_compte_fin_periode`, ni `valeur_vie_client_eur` :
+    ces valeurs n'existent pas au moment où l'on prédit. Toute autre colonne manquante reste une
+    anomalie du fichier, et arrête le traitement.
+    """
+    manquantes = [colonne for colonne in colonnes if colonne not in silver.columns]
+    inattendues = [c for c in manquantes if c not in COLONNES_FIN_DE_PERIODE]
+    if inattendues:
+        raise ValueError(f"colonne(s) absente(s) du fichier : {inattendues}")
+    return [colonne for colonne in colonnes if colonne in silver.columns]
+
+
 def construire_silver_clients(bronze: pd.DataFrame) -> pd.DataFrame:
-    """Règles 1 à 6 appliquées au jeu clients bronze (ou à l'échantillon)."""
+    """Règles 1 à 6 appliquées au jeu clients bronze, à l'échantillon ou à un lot à scorer."""
     silver = vides_en_nan(bronze)
-    for colonne, unite in DECIMAUX.items():
-        silver[colonne] = convertir_decimal(silver[colonne], unite)
-    for colonne in ENTIERS:
+    for colonne in _a_convertir(silver, DECIMAUX):
+        silver[colonne] = convertir_decimal(silver[colonne], DECIMAUX[colonne])
+    for colonne in _a_convertir(silver, ENTIERS):
         silver[colonne] = convertir_entier(silver[colonne])
-    silver["date_souscription"] = convertir_date(silver["date_souscription"])
-    for colonne, referentiel in REFERENTIELS.items():
-        silver[colonne] = normaliser_categorie(silver[colonne], referentiel)
+    for colonne in _a_convertir(silver, ("date_souscription",)):
+        silver[colonne] = convertir_date(silver[colonne])
+    for colonne in _a_convertir(silver, REFERENTIELS):
+        silver[colonne] = normaliser_categorie(silver[colonne], REFERENTIELS[colonne])
     # Texte en type chaîne : valeur manquante unique (pd.NA), relue à l'identique depuis parquet.
     texte = silver.select_dtypes("object").columns
     silver[texte] = silver[texte].astype("string")

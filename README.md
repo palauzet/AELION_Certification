@@ -62,6 +62,27 @@ uv run ruff check .     # lint
 > Première installation de `uv` (si absent du poste) :
 > `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
 
+### Préparer les données sans le notebook
+
+La chaîne bronze → silver → gold s'exécute seule. La date d'extraction est un paramètre : en
+exploitation, elle est connue à l'ingestion et chaque lot porte la sienne.
+
+```powershell
+uv run churn-prepare --sortie churn   --date-extraction 2025-02-15
+uv run churn-prepare --sortie clv     --date-extraction 2025-02-15
+uv run churn-prepare --sortie scoring --date-extraction 2025-02-15 --clients data/bronze/churn_saas_echantillon.csv
+```
+
+`--sortie scoring` prépare un lot de comptes à scorer : il n'a pas de cible, et la table produite
+porte exactement les variables de `gold/churn`, dans le même ordre. C'est ce qui garantit que le
+modèle reçoit en exploitation ce sur quoi il a appris.
+
+Les tables de `data/gold/` ne sont pas versionnées — elles se reconstruisent à l'identique depuis
+`data/bronze/`, le code et la date d'extraction. Ce qui est versionné est
+`reports/manifeste_gold.json` : empreintes des fichiers sources, révision du code, colonnes et
+empreinte de contenu de chaque table. Il ne porte pas d'horodatage, si bien qu'un manifeste
+inchangé signifie des tables inchangées.
+
 ## Stack
 
 pandas · numpy · scipy · scikit-learn · XGBoost · Optuna · SHAP · MLflow · matplotlib · seaborn · pyarrow · FastAPI — outillage dev : JupyterLab, pytest, ruff, mypy.

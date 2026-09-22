@@ -24,10 +24,12 @@ SILVER_CLIENTS = DATA_SILVER / "clients.parquet"
 SILVER_PLANS = DATA_SILVER / "plans.parquet"
 GOLD_CHURN = DATA_GOLD / "churn.parquet"
 GOLD_CLV = DATA_GOLD / "clv.parquet"
+GOLD_LOT_SCORING = DATA_GOLD / "lot_scoring.parquet"  # lot à scorer, sans cible
 
 # Sorties.
 REPORTS_DIR = PROJECT_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
+MANIFESTE = REPORTS_DIR / "manifeste_gold.json"  # versionné : prouve quelle table a été produite
 MODELS_DIR = PROJECT_ROOT / "models"
 ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
 

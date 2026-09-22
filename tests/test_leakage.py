@@ -7,7 +7,7 @@ import warnings
 import pandas as pd
 import pytest
 
-from saas_churn.data import features, leakage
+from saas_churn.data import cleaning, features, leakage
 
 # Variables sans lien détectable avec la résiliation : elles restent en gold, leur exclusion
 # éventuelle demandera une démonstration par l'importance des variables.
@@ -91,9 +91,17 @@ def test_aucune_ligne_perdue(silver, plans):
 
 
 def test_colonne_a_exclure_absente_leve_une_erreur(silver):
-    ampute = silver.drop(columns=["sante_compte_fin_periode"])
+    ampute = silver.drop(columns=["date_souscription"])
     with pytest.raises(ValueError, match="absente"):
         leakage.appliquer(ampute, leakage.EXCLUSIONS_CHURN)
+
+
+def test_colonne_de_fin_de_periode_absente_toleree(silver):
+    """Un lot à scorer ne porte pas ces colonnes : leur absence n'est pas une anomalie."""
+    lot = silver.drop(columns=list(cleaning.COLONNES_FIN_DE_PERIODE))
+    gold = leakage.appliquer(lot, leakage.EXCLUSIONS_CHURN)
+    assert not set(leakage.EXCLUSIONS_CHURN) & set(gold.columns)
+    assert "churn" not in gold.columns
 
 
 def test_justifier_donne_un_motif_par_colonne():
