@@ -1,0 +1,230 @@
+"""Pipelines scikit-learn non ajustés, un par famille de modèles comparée — C4.
+
+Un pipeline ici est une fabrique : il assemble comblement, transformation et modèle, sans rien
+ajuster. C'est la traduction en code des décisions écrites en 7.2 (comblement) et 7.4 (échelle,
+encodage) — chaque décision qui dépend de la famille de modèles, et non de la donnée, vit ici et
+non dans la couche gold, qui reste identique pour tous les modèles comparés.
+
+Chaque fabrique reçoit la matrice **explicative** (la cible déjà séparée par l'appelant, à la
+manière `pipeline.fit(X, y)`) : les colonnes numériques et catégorielles sont déterminées par
+leur dtype à l'ajustement, pas par une liste recopiée ici. Une variable ajoutée en gold apparaît
+donc dans l'un des deux groupes sans qu'il faille modifier ce module.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+from xgboost import XGBClassifier
+
+from saas_churn import config
+
+# Seuil retenu en 7.4 : asymétrie avant transformation supérieure à 2, ce qui isole exactement
+# les cinq variables les plus déséquilibrées mesurées dans cette section. Liste figée et non
+# recalculée à chaque appel : une décision de préparation ne dépend pas du jeu qui appelle ce
+# module (entraînement, réglage, ou un lot à scorer plus tard).
+COLONNES_ECHELLE_LOG = (
+    "utilisateurs_actifs",
+    "revenu_mensuel_recurrent_eur",
+    "derniere_connexion_jours",
+    "sieges_souscrits",
+    "heures_usage_30j",
+)
+
+MODALITE_INCONNUE = "inconnu"
+
+
+def colonnes_par_type(table: pd.DataFrame) -> tuple[list[str], list[str]]:
+    """Sépare numériques et catégorielles d'après le dtype de la table reçue.
+
+    Les colonnes catégorielles de gold sont de type `string` (silver ne relâche jamais cette
+    convention) ; tout le reste est numérique, entier nullable compris.
+    """
+    categorielles = [c for c in table.columns if table[c].dtype == "string"]
+    numeriques = [c for c in table.columns if c not in categorielles]
+    return numeriques, categorielles
+
+
+def _numeriques_log(table: pd.DataFrame) -> list[str]:
+    numeriques, _ = colonnes_par_type(table)
+    return [c for c in numeriques if c in COLONNES_ECHELLE_LOG]
+
+
+def _numeriques_brutes(table: pd.DataFrame) -> list[str]:
+    numeriques, _ = colonnes_par_type(table)
+    return [c for c in numeriques if c not in COLONNES_ECHELLE_LOG]
+
+
+def _numeriques_toutes(table: pd.DataFrame) -> list[str]:
+    numeriques, _ = colonnes_par_type(table)
+    return numeriques
+
+
+def _categorielles(table: pd.DataFrame) -> list[str]:
+    _, categorielles = colonnes_par_type(table)
+    return categorielles
+
+
+def _vers_flottant(table: pd.DataFrame) -> pd.DataFrame:
+    """Entier nullable (`Int64`) → `float64` : `pd.NA` devient un `NaN` lisible en aval.
+
+    Sans conversion, un comblement ou une compression logarithmique appliqués à une colonne
+    `Int64` produiraient un résultat de type `object`, que les étapes suivantes ne savent pas
+    lire.
+    """
+    return table.astype("float64")
+
+
+def _vers_categorie(table: pd.DataFrame) -> pd.DataFrame:
+    """`string` → `category` : le format que le gradient boosting sait lire nativement."""
+    return table.astype("category")
+
+
+def _vers_objet(table: pd.DataFrame) -> pd.DataFrame:
+    """`string` (marqueur `pd.NA`) → `object` (marqueur `NaN`).
+
+    Comparer `pd.NA` à lui-même lève `TypeError: boolean value of NA is ambiguous` dans
+    `SimpleImputer`, qui attend le marqueur `NaN` habituel de scikit-learn. Une conversion
+    directe en `object` ne suffit pas : elle conserve `pd.NA` tel quel, sans le remplacer.
+    """
+    return table.astype(object).where(table.notna(), np.nan)
+
+
+def pipeline_lineaire() -> Pipeline:
+    """Comblement → compression log ciblée → encodage disjonctif → échelle → régression.
+
+    Ordre annoncé en 7.4 : l'échelle porte sur la matrice entière, indicatrices comprises, une
+    fois l'encodage fait — une régression logistique subit chaque colonne à proportion de son
+    coefficient, indicatrices y compris.
+    """
+    pretraitement = ColumnTransformer(
+        transformers=[
+            (
+                "numerique_log",
+                Pipeline(
+                    [
+                        ("flottant", FunctionTransformer(_vers_flottant)),
+                        ("comblement", SimpleImputer(strategy="median")),
+                        ("log", FunctionTransformer(np.log1p)),
+                    ]
+                ),
+                _numeriques_log,
+            ),
+            (
+                "numerique_brute",
+                Pipeline(
+                    [
+                        ("flottant", FunctionTransformer(_vers_flottant)),
+                        ("comblement", SimpleImputer(strategy="median")),
+                    ]
+                ),
+                _numeriques_brutes,
+            ),
+            (
+                "categorielle",
+                Pipeline(
+                    [
+                        ("objet", FunctionTransformer(_vers_objet)),
+                        (
+                            "comblement",
+                            SimpleImputer(strategy="constant", fill_value=MODALITE_INCONNUE),
+                        ),
+                        ("encodage", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+                    ]
+                ),
+                _categorielles,
+            ),
+        ]
+    )
+    return Pipeline(
+        [
+            ("pretraitement", pretraitement),
+            ("echelle", StandardScaler()),
+            ("modele", LogisticRegression(max_iter=1000, random_state=config.GRAINE)),
+        ]
+    )
+
+
+def pipeline_foret() -> Pipeline:
+    """Comblement → encodage disjonctif → forêt aléatoire.
+
+    Ni échelle ni compression : un arbre ne découpe que sur des seuils, insensibles à l'ordre de
+    grandeur d'une variable.
+    """
+    pretraitement = ColumnTransformer(
+        transformers=[
+            (
+                "numerique",
+                Pipeline(
+                    [
+                        ("flottant", FunctionTransformer(_vers_flottant)),
+                        ("comblement", SimpleImputer(strategy="median")),
+                    ]
+                ),
+                _numeriques_toutes,
+            ),
+            (
+                "categorielle",
+                Pipeline(
+                    [
+                        ("objet", FunctionTransformer(_vers_objet)),
+                        (
+                            "comblement",
+                            SimpleImputer(strategy="constant", fill_value=MODALITE_INCONNUE),
+                        ),
+                        ("encodage", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+                    ]
+                ),
+                _categorielles,
+            ),
+        ]
+    )
+    return Pipeline(
+        [
+            ("pretraitement", pretraitement),
+            ("modele", RandomForestClassifier(random_state=config.GRAINE)),
+        ]
+    )
+
+
+def pipeline_boosting() -> Pipeline:
+    """Comblement des numériques → stockage `category` des catégorielles → gradient boosting.
+
+    Aucun encodage disjonctif : XGBoost traite `category` nativement, à la meilleure coupure
+    trouvée à chaque nœud. Aucune imputation des numériques n'est nécessaire non plus — XGBoost
+    apprend une direction de coupure dédiée aux valeurs manquantes plutôt que de les combler par
+    une valeur choisie d'avance ; combler ici effacerait cette information sans raison. Seul le
+    passage en `category` reste nécessaire, ce n'est pas une transformation apprise.
+    """
+    pretraitement = ColumnTransformer(
+        transformers=[
+            ("numerique", FunctionTransformer(_vers_flottant), _numeriques_toutes),
+            ("categorielle", FunctionTransformer(_vers_categorie), _categorielles),
+        ]
+    ).set_output(transform="pandas")
+    return Pipeline(
+        [
+            ("pretraitement", pretraitement),
+            (
+                "modele",
+                XGBClassifier(
+                    enable_categorical=True,
+                    tree_method="hist",
+                    random_state=config.GRAINE,
+                ),
+            ),
+        ]
+    )
+
+
+FAMILLES = {
+    "lineaire": pipeline_lineaire,
+    "foret": pipeline_foret,
+    "boosting": pipeline_boosting,
+}

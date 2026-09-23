@@ -22,16 +22,16 @@ dependencies = [
     "numba>=0.61",            # forcé : shap tire une vieille borne basse de numba
                               # incompatible Python 3.13 sans ce plancher explicite
     "mlflow>=2.15",           # tracking des runs & suivi en production (C6/C9)
+    "codecarbon>=3.0",        # empreinte énergétique des entraînements comparés (C4, 4.6)
     "fastapi>=0.115",         # esquisse d'API de scoring (C6)
     "uvicorn[standard]>=0.30",
 ]
 
 [project.scripts]
 churn-prepare = "saas_churn.data.preparation:main"
+churn-train   = "saas_churn.ml.training:main"
 
 # À activer quand les modules exposeront un `main()`.
-# churn-train   = "saas_churn.ml.training:main"
-# churn-tune    = "saas_churn.ml.tuning:main"
 # churn-explain = "saas_churn.ml.explain:main"
 # churn-serve   = "saas_churn.serving.app:main"
 

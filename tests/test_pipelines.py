@@ -1,0 +1,116 @@
+"""Tests saas_churn.ml.pipelines — fabriques non ajustées, une par famille comparée."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from saas_churn import config
+from saas_churn.ml import pipelines
+
+
+@pytest.fixture(scope="module")
+def gold() -> pd.DataFrame:
+    """Un extrait réel de la table gold : dtypes fidèles (`string`, `Int64`), manquants compris."""
+    return pd.read_parquet(config.GOLD_CHURN).head(200)
+
+
+@pytest.fixture(scope="module")
+def X(gold: pd.DataFrame) -> pd.DataFrame:
+    return gold.drop(columns=[config.TARGET_CLASSIFICATION])
+
+
+@pytest.fixture(scope="module")
+def y(gold: pd.DataFrame) -> pd.Series:
+    return gold[config.TARGET_CLASSIFICATION]
+
+
+def test_colonnes_par_type_separe_selon_le_dtype(X: pd.DataFrame) -> None:
+    numeriques, categorielles = pipelines.colonnes_par_type(X)
+    assert set(numeriques) | set(categorielles) == set(X.columns)
+    assert set(numeriques).isdisjoint(categorielles)
+    assert all(X[c].dtype == "string" for c in categorielles)
+    assert all(X[c].dtype != "string" for c in numeriques)
+
+
+def test_colonnes_par_type_ignore_une_colonne_ajoutee(X: pd.DataFrame) -> None:
+    """Une colonne inconnue de ce module apparaît quand même dans l'un des deux groupes."""
+    enrichi = X.assign(nouvelle_variable=1.5)
+    numeriques, _ = pipelines.colonnes_par_type(enrichi)
+    assert "nouvelle_variable" in numeriques
+
+
+@pytest.mark.parametrize("nom", ["lineaire", "foret", "boosting"])
+def test_pipeline_ajuste_et_produit_des_probabilites(
+    nom: str, X: pd.DataFrame, y: pd.Series
+) -> None:
+    modele = pipelines.FAMILLES[nom]()
+    modele.fit(X, y)
+    probabilites = modele.predict_proba(X)[:, 1]
+    assert probabilites.shape == (len(X),)
+    assert ((probabilites >= 0) & (probabilites <= 1)).all()
+
+
+@pytest.mark.parametrize("nom", ["lineaire", "foret", "boosting"])
+def test_absence_d_etat_une_ligne_seule_donne_le_meme_resultat(
+    nom: str, X: pd.DataFrame, y: pd.Series
+) -> None:
+    modele = pipelines.FAMILLES[nom]()
+    modele.fit(X, y)
+    en_lot = modele.predict_proba(X)[:, 1]
+    ligne_isolee = modele.predict_proba(X.iloc[[5]])[:, 1]
+    assert ligne_isolee[0] == pytest.approx(en_lot[5])
+
+
+@pytest.mark.parametrize("nom", ["lineaire", "foret", "boosting"])
+def test_un_lot_de_scoring_traverse_un_pipeline_ajuste(
+    nom: str, X: pd.DataFrame, y: pd.Series
+) -> None:
+    """Un lot à scorer porte les mêmes colonnes explicatives, sans cible — c'est déjà le cas ici."""
+    modele = pipelines.FAMILLES[nom]()
+    modele.fit(X, y)
+    lot = X.tail(10)
+    probabilites = modele.predict_proba(lot)[:, 1]
+    assert probabilites.shape == (10,)
+
+
+def test_modalite_inconnue_ne_fait_pas_echouer_le_lineaire(X: pd.DataFrame, y: pd.Series) -> None:
+    modele = pipelines.pipeline_lineaire()
+    modele.fit(X, y)
+    inedit = X.iloc[[0]].copy()
+    inedit["secteur"] = pd.array(["Secteur jamais vu à l'ajustement"], dtype="string")
+    probabilite = modele.predict_proba(inedit)[:, 1]
+    assert probabilite.shape == (1,)
+    assert 0 <= probabilite[0] <= 1
+
+
+def test_modalite_inconnue_produit_des_indicatrices_nulles(X: pd.DataFrame, y: pd.Series) -> None:
+    """Comportement documenté : `handle_unknown="ignore"` met à 0 toutes les indicatrices du
+    groupe plutôt que d'échouer — la ligne perd l'information de secteur, elle n'arrête rien."""
+    modele = pipelines.pipeline_lineaire()
+    modele.fit(X, y)
+    encodeur = modele.named_steps["pretraitement"].named_transformers_["categorielle"].named_steps[
+        "encodage"
+    ]
+    colonnes_secteur = [i for i, c in enumerate(encodeur.get_feature_names_out()) if "secteur" in c]
+
+    connu = X.iloc[[0]].copy()
+    inedit = connu.copy()
+    inedit["secteur"] = pd.array(["Secteur jamais vu à l'ajustement"], dtype="string")
+
+    matrice = modele.named_steps["pretraitement"].transform(inedit)
+    assert (matrice[0, colonnes_secteur] == 0).all()
+
+
+def test_variables_construites_absentes_ne_font_pas_echouer_les_pipelines(
+    X: pd.DataFrame, y: pd.Series
+) -> None:
+    """`ecart_sla_h` compte des valeurs manquantes réelles dans gold — le comblement doit les
+    couvrir sans intervention particulière, y compris pour les colonnes `Int64` nullables."""
+    assert X[["ecart_sla_h", "nb_integrations"]].isna().any().all()
+    for nom in ("lineaire", "foret", "boosting"):
+        modele = pipelines.FAMILLES[nom]()
+        modele.fit(X, y)
+        probabilites = modele.predict_proba(X)[:, 1]
+        assert not np.isnan(probabilites).any()
