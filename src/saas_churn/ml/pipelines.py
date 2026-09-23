@@ -20,10 +20,16 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+from sklearn.preprocessing import (
+    FunctionTransformer,
+    OneHotEncoder,
+    OrdinalEncoder,
+    StandardScaler,
+)
 from xgboost import XGBClassifier
 
 from saas_churn import config
+from saas_churn.data import cleaning
 
 # Seuil retenu en 7.4 : asymétrie avant transformation supérieure à 2, ce qui isole exactement
 # les cinq variables les plus déséquilibrées mesurées dans cette section. Liste figée et non
@@ -71,6 +77,14 @@ def _categorielles(table: pd.DataFrame) -> list[str]:
     return categorielles
 
 
+def _categorielles_sans_plan(table: pd.DataFrame) -> list[str]:
+    return [c for c in _categorielles(table) if c != "plan"]
+
+
+def _colonne_plan(table: pd.DataFrame) -> list[str]:
+    return [c for c in _categorielles(table) if c == "plan"]
+
+
 def _vers_flottant(table: pd.DataFrame) -> pd.DataFrame:
     """Entier nullable (`Int64`) → `float64` : `pd.NA` devient un `NaN` lisible en aval.
 
@@ -96,38 +110,61 @@ def _vers_objet(table: pd.DataFrame) -> pd.DataFrame:
     return table.astype(object).where(table.notna(), np.nan)
 
 
-def pipeline_lineaire() -> Pipeline:
+def pipeline_lineaire(plan_ordinal: bool = False) -> Pipeline:
     """Comblement → compression log ciblée → encodage disjonctif → échelle → régression.
 
     Ordre annoncé en 7.4 : l'échelle porte sur la matrice entière, indicatrices comprises, une
     fois l'encodage fait — une régression logistique subit chaque colonne à proportion de son
     coefficient, indicatrices y compris.
+
+    `plan_ordinal=True` (8.5.8) : `plan` seul passe par un encodage ordinal, dans l'ordre des prix
+    (`cleaning.REFERENTIELS["plan"]`) plutôt que par le disjonctif — l'hypothèse envisagée en 7.4
+    sans être mise en œuvre. Les sept autres catégorielles restent en disjonctif, sans hypothèse
+    d'ordre à leur sujet.
     """
-    pretraitement = ColumnTransformer(
-        transformers=[
-            (
-                "numerique_log",
-                Pipeline(
-                    [
-                        ("flottant", FunctionTransformer(_vers_flottant)),
-                        ("comblement", SimpleImputer(strategy="median")),
-                        ("log", FunctionTransformer(np.log1p)),
-                    ]
+    categorielle_disjonctive = (
+        "categorielle",
+        Pipeline(
+            [
+                ("objet", FunctionTransformer(_vers_objet)),
+                (
+                    "comblement",
+                    SimpleImputer(strategy="constant", fill_value=MODALITE_INCONNUE),
                 ),
-                _numeriques_log,
+                ("encodage", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+            ]
+        ),
+        _categorielles_sans_plan if plan_ordinal else _categorielles,
+    )
+    transformateurs = [
+        (
+            "numerique_log",
+            Pipeline(
+                [
+                    ("flottant", FunctionTransformer(_vers_flottant)),
+                    ("comblement", SimpleImputer(strategy="median")),
+                    ("log", FunctionTransformer(np.log1p)),
+                ]
             ),
-            (
-                "numerique_brute",
-                Pipeline(
-                    [
-                        ("flottant", FunctionTransformer(_vers_flottant)),
-                        ("comblement", SimpleImputer(strategy="median")),
-                    ]
-                ),
-                _numeriques_brutes,
+            _numeriques_log,
+        ),
+        (
+            "numerique_brute",
+            Pipeline(
+                [
+                    ("flottant", FunctionTransformer(_vers_flottant)),
+                    ("comblement", SimpleImputer(strategy="median")),
+                ]
             ),
+            _numeriques_brutes,
+        ),
+        categorielle_disjonctive,
+    ]
+    if plan_ordinal:
+        modalites_plan = [*cleaning.REFERENTIELS["plan"], MODALITE_INCONNUE]
+        transformateurs.append(
             (
-                "categorielle",
+                "plan_ordinal",
                 Pipeline(
                     [
                         ("objet", FunctionTransformer(_vers_objet)),
@@ -135,13 +172,20 @@ def pipeline_lineaire() -> Pipeline:
                             "comblement",
                             SimpleImputer(strategy="constant", fill_value=MODALITE_INCONNUE),
                         ),
-                        ("encodage", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+                        (
+                            "encodage",
+                            OrdinalEncoder(
+                                categories=[modalites_plan],
+                                handle_unknown="use_encoded_value",
+                                unknown_value=-1,
+                            ),
+                        ),
                     ]
                 ),
-                _categorielles,
-            ),
-        ]
-    )
+                _colonne_plan,
+            )
+        )
+    pretraitement = ColumnTransformer(transformers=transformateurs)
     return Pipeline(
         [
             ("pretraitement", pretraitement),

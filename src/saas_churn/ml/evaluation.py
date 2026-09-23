@@ -5,6 +5,11 @@ mêmes plis pour toutes, sur les seuls comptes d'entraînement — `comparer` re
 contiendrait un compte du jeu de test. Chaque comparaison est tracée (MLflow) et son coût mesuré
 (CodeCarbon, 4.6) ; l'un comme l'autre s'effacent proprement si indisponibles, sans interrompre le
 calcul.
+
+`evaluer()` est la brique commune : elle rend le résultat **pli par pli**. `resumer()` en tire la
+moyenne et l'écart-type — `comparer()` n'est que `resumer(evaluer(...))`, avec une seule répétition.
+Le détail pli par pli sert à la lecture appariée (8.5.5) : deux familles jugées sur les mêmes plis
+se comparent pli à pli, pas seulement par leurs moyennes.
 """
 
 from __future__ import annotations
@@ -18,14 +23,67 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_validate
+from sklearn.metrics import make_scorer
+from sklearn.model_selection import RepeatedStratifiedKFold, cross_val_predict, cross_validate
 
 from saas_churn import config
 from saas_churn.data import decoupage, manifeste
 
 N_PLIS = 5
-METRIQUES = {"precision_moyenne": "average_precision", "auc_roc": "roc_auc"}
+
+
+def rappel_a_capacite(y_true: np.ndarray, y_score: np.ndarray, part: float) -> float:
+    """Part des résiliations captées si l'on contacte les `part` comptes les mieux classés.
+
+    Traduit directement la contrainte posée en 2.3 : un CSM contacte une fraction du portefeuille,
+    pas un seuil de probabilité. Les ex æquo comptent au prorata de la part de leur groupe qui
+    tombe dans la capacité — sans ce traitement, un score constant (la référence triviale)
+    dépendrait de l'ordre des lignes plutôt que de rendre exactement `part` : par tirage uniforme
+    dans un groupe entièrement ex æquo, l'espérance du rappel est exactement la part contactée.
+    """
+    y_true = np.asarray(y_true)
+    y_score = np.asarray(y_score)
+    total_positifs = float(y_true.sum())
+    if total_positifs == 0:
+        return 0.0
+
+    capacite = part * len(y_true)
+    groupes = pd.DataFrame({"score": y_score, "positif": y_true}).groupby("score", sort=True)[
+        "positif"
+    ].agg(taille="size", positifs="sum")
+    groupes = groupes.sort_index(ascending=False)  # scores décroissants : les plus à risque d'abord
+
+    captes = 0.0
+    position = 0.0
+    for taille, positifs_groupe in zip(groupes["taille"], groupes["positifs"], strict=True):
+        if position + taille <= capacite:
+            captes += positifs_groupe
+            position += taille
+        else:
+            captes += positifs_groupe * (capacite - position) / taille
+            break
+    return captes / total_positifs
+
+
+METRIQUES_METIER = {
+    "precision_moyenne": "average_precision",
+    "auc_roc": "roc_auc",
+    "rappel_10": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.10),
+    "rappel_20": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.20),
+    "rappel_30": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.30),
+}
+
+
+def courbe_gain(y_true: np.ndarray, y_score: np.ndarray, resolution: int = 101) -> pd.DataFrame:
+    """Rappel à capacité fixée sur une grille de parts contactées — la courbe de gain cumulé
+    (8.5.6), support de `figures.tracer_gain`. Une seule fonction, réutilisée pour `rappel_10`,
+    `rappel_20` et `rappel_30` : c'est le même calcul, à une part différente."""
+    parts = np.linspace(0.0, 1.0, resolution)
+    return pd.DataFrame(
+        {"part": parts, "rappel": [rappel_a_capacite(y_true, y_score, p) for p in parts]}
+    )
 
 
 class RegleUneVariable(ClassifierMixin, BaseEstimator):
@@ -169,21 +227,31 @@ def suivre(
                 warnings.warn(f"clôture du suivi MLflow en échec : {erreur}", stacklevel=2)
 
 
-def plis(n_plis: int) -> StratifiedKFold:
-    """Mêmes plis stratifiés, ici et dans le réglage (`tuning.regler`) : la comparaison et le
-    réglage jugent sur le même découpage, à graine fixée."""
-    return StratifiedKFold(n_splits=n_plis, shuffle=True, random_state=config.GRAINE)
+def plis(n_plis: int, n_repetitions: int = 1) -> RepeatedStratifiedKFold:
+    """Mêmes plis stratifiés, ici, dans le réglage (`tuning.regler`) et la comparaison approfondie
+    (8.5.4) : tous jugent sur le même découpage, à graine fixée.
+
+    `n_repetitions > 1` répète le découpage en plis avec un tirage différent à chaque fois — les
+    mêmes 5 plis qu'une comparaison simple, répétés, pas 25 plis indépendants. C'est ce qui permet
+    l'appariement de 8.5.5 : le pli 0 de la répétition 2 partage son tirage entre toutes les
+    familles comparées dans le même appel.
+    """
+    return RepeatedStratifiedKFold(
+        n_splits=n_plis, n_repeats=n_repetitions, random_state=config.GRAINE
+    )
 
 
-def comparer(
+def evaluer(
     table: pd.DataFrame,
     familles: Mapping[str, Callable[[], BaseEstimator]],
     cible: str = config.TARGET_CLASSIFICATION,
     decoupage_table: pd.DataFrame | None = None,
     n_plis: int = N_PLIS,
+    n_repetitions: int = 1,
     suivi: bool = True,
 ) -> pd.DataFrame:
-    """Précision moyenne et AUC ROC de chaque famille, en validation croisée stratifiée.
+    """Résultat **pli par pli** de chaque famille, sur les métriques métier — un run MLflow par
+    famille (moyenne, comme avant), le détail pli par pli restant dans la table rendue.
 
     `familles` associe un nom à une fabrique (comme `pipelines.FAMILLES`, ou `RegleUneVariable`
     enveloppée) : chaque fabrique est appelée une fois par famille, jamais réutilisée entre elles.
@@ -195,37 +263,110 @@ def comparer(
 
     X = table.drop(columns=[cible])
     y = table[cible]
-    plis_ = plis(n_plis)
+    plis_ = plis(n_plis, n_repetitions)
     empreinte = manifeste.empreinte_table(table)
+    metriques = METRIQUES_METIER
 
     lignes = []
     for nom, fabrique in familles.items():
-        parametres = {"famille": nom, "n_plis": n_plis, "empreinte_gold": empreinte}
+        parametres = {
+            "famille": nom,
+            "n_plis": n_plis,
+            "n_repetitions": n_repetitions,
+            "empreinte_gold": empreinte,
+        }
         with suivre(nom, parametres, actif=suivi) as suivi_essai:
-            resultats = cross_validate(fabrique(), X, y, cv=plis_, scoring=METRIQUES)
+            resultats = cross_validate(fabrique(), X, y, cv=plis_, scoring=metriques)
             # Dans `suivi_essai.mesure` avant la sortie du bloc : c'est ce dictionnaire que
             # `suivre()` enregistre comme métriques du run. Sans cela, le run ne porterait que le
             # coût (durée, énergie), jamais ce qui a été comparé — la moitié de la preuve.
             mesure = suivi_essai.mesure
-            mesure["precision_moyenne"] = float(resultats["test_precision_moyenne"].mean())
-            mesure["precision_moyenne_ecart_type"] = float(
-                resultats["test_precision_moyenne"].std()
+            for cle in metriques:
+                colonne = f"test_{cle}"
+                mesure[cle] = float(resultats[colonne].mean())
+                mesure[f"{cle}_ecart_type"] = float(resultats[colonne].std())
+        for i in range(n_plis * n_repetitions):
+            lignes.append(
+                {
+                    "famille": nom,
+                    "pli": i,
+                    **{cle: resultats[f"test_{cle}"][i] for cle in metriques},
+                    "duree_s": mesure.get("duree_s"),
+                    "energie_kwh": mesure.get("energie_kwh"),
+                    "run_id": suivi_essai.run_id,
+                }
             )
-            mesure["auc_roc"] = float(resultats["test_auc_roc"].mean())
-            mesure["auc_roc_ecart_type"] = float(resultats["test_auc_roc"].std())
-        lignes.append(
-            {
-                "famille": nom,
-                "precision_moyenne": mesure["precision_moyenne"],
-                "precision_moyenne_ecart_type": mesure["precision_moyenne_ecart_type"],
-                "auc_roc": mesure["auc_roc"],
-                "auc_roc_ecart_type": mesure["auc_roc_ecart_type"],
-                "duree_s": mesure.get("duree_s"),
-                "energie_kwh": mesure.get("energie_kwh"),
-                "run_id": suivi_essai.run_id,
-            }
+    return pd.DataFrame(lignes)
+
+
+def resumer(evalue: pd.DataFrame) -> pd.DataFrame:
+    """Moyenne et écart-type par famille, à partir du détail pli par pli rendu par `evaluer`."""
+    colonnes_hors_metriques = ("famille", "pli", "duree_s", "energie_kwh", "run_id")
+    metriques = [c for c in evalue.columns if c not in colonnes_hors_metriques]
+    agrege = evalue.groupby("famille")[metriques].agg(["mean", "std"])
+    agrege.columns = [
+        nom if statistique == "mean" else f"{nom}_ecart_type" for nom, statistique in agrege.columns
+    ]
+    constantes = evalue.groupby("famille")[["duree_s", "energie_kwh", "run_id"]].first()
+    return pd.concat([agrege, constantes], axis=1)
+
+
+def comparer(
+    table: pd.DataFrame,
+    familles: Mapping[str, Callable[[], BaseEstimator]],
+    cible: str = config.TARGET_CLASSIFICATION,
+    decoupage_table: pd.DataFrame | None = None,
+    n_plis: int = N_PLIS,
+    suivi: bool = True,
+) -> pd.DataFrame:
+    """Précision moyenne, AUC ROC et rappel à capacité fixée de chaque famille, en validation
+    croisée stratifiée — moyenne et écart-type sur une seule répétition (`evaluer` + `resumer`)."""
+    return resumer(
+        evaluer(
+            table,
+            familles,
+            cible=cible,
+            decoupage_table=decoupage_table,
+            n_plis=n_plis,
+            n_repetitions=1,
+            suivi=suivi,
         )
-    return pd.DataFrame(lignes).set_index("famille")
+    )
+
+
+def ecart_apparie(
+    evalue: pd.DataFrame, colonne: str, famille_a: str, famille_b: str, n_plis: int
+) -> dict[str, float | bool]:
+    """Écart moyen apparié entre deux familles, sur les plis partagés d'un même `evaluer`.
+
+    Intervalle à 95 % avec la correction de Nadeau & Bengio pour le recouvrement des jeux
+    d'entraînement entre plis d'une validation croisée répétée : l'erreur type usuelle
+    (variance / n) sous-estime la variabilité réelle, car les plis d'une même répétition
+    partagent une grande partie de leurs données d'entraînement. Le facteur corrigé est
+    `1/n + 1/(n_plis - 1)` — le second terme approxime ce recouvrement par le rapport test/train
+    d'un pli (`1/(n_plis - 1)` pour `n_plis` plis).
+    """
+    a = evalue.loc[evalue["famille"] == famille_a].sort_values("pli").set_index("pli")[colonne]
+    b = evalue.loc[evalue["famille"] == famille_b].sort_values("pli").set_index("pli")[colonne]
+    if not a.index.equals(b.index):
+        raise ValueError("les deux familles ne partagent pas les mêmes plis")
+
+    ecarts = (a - b).to_numpy()
+    n = len(ecarts)
+    moyenne = float(ecarts.mean())
+    variance = float(ecarts.var(ddof=1)) if n > 1 else 0.0
+    correction = 1 / n + 1 / (n_plis - 1)
+    erreur_type = (variance * correction) ** 0.5
+    marge = float(stats.t.ppf(0.975, df=n - 1) * erreur_type) if n > 1 else 0.0
+
+    borne_basse = moyenne - marge
+    borne_haute = moyenne + marge
+    return {
+        "ecart_moyen": moyenne,
+        "borne_basse": borne_basse,
+        "borne_haute": borne_haute,
+        "departage": not (borne_basse <= 0 <= borne_haute),
+    }
 
 
 def predictions_hors_pli(

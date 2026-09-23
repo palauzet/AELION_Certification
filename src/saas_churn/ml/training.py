@@ -39,13 +39,24 @@ def _entrainement_seul(gold: pd.DataFrame) -> pd.DataFrame:
 
 
 def comparer(
-    n_plis: int = evaluation.N_PLIS, suivi: bool = True, gold: pd.DataFrame | None = None
+    n_plis: int = evaluation.N_PLIS,
+    n_repetitions: int = 1,
+    suivi: bool = True,
+    gold: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Deux références et trois familles, réglages par défaut — même protocole pour toutes."""
+    """Deux références et trois familles, réglages par défaut — même protocole pour toutes.
+
+    `n_repetitions > 1` (8.5.4, approfondissement) : validation croisée répétée, résumée par
+    `evaluation.resumer` — le résultat a la même forme qu'avec une seule répétition.
+    """
     gold = gold if gold is not None else pd.read_parquet(config.GOLD_CHURN)
     entrainement = _entrainement_seul(gold)
     familles = {**REFERENCES, **pipelines.FAMILLES}
-    return evaluation.comparer(entrainement, familles, n_plis=n_plis, suivi=suivi)
+    return evaluation.resumer(
+        evaluation.evaluer(
+            entrainement, familles, n_plis=n_plis, n_repetitions=n_repetitions, suivi=suivi
+        )
+    )
 
 
 def regler(
@@ -81,12 +92,22 @@ def main(arguments: Sequence[str] | None = None) -> int:
     )
     analyseur.add_argument("--n-essais", type=int, default=tuning.N_ESSAIS)
     analyseur.add_argument("--n-plis", type=int, default=evaluation.N_PLIS)
+    analyseur.add_argument(
+        "--n-repetitions",
+        type=int,
+        default=1,
+        help="répétitions de la validation croisée (comparaison approfondie, 8.5.4)",
+    )
     analyseur.add_argument("--sans-suivi", action="store_true")
     analyseur.add_argument("--destination", type=Path, default=None)
     options = analyseur.parse_args(arguments)
 
     if options.etape == "comparaison":
-        resultats = comparer(n_plis=options.n_plis, suivi=not options.sans_suivi)
+        resultats = comparer(
+            n_plis=options.n_plis,
+            n_repetitions=options.n_repetitions,
+            suivi=not options.sans_suivi,
+        )
     else:
         resultats = regler(
             n_essais=options.n_essais, n_plis=options.n_plis, suivi=not options.sans_suivi

@@ -30,6 +30,17 @@ AXE = "#c3c2b7"
 FOND = "#fcfcfb"
 DIVERGENTE = LinearSegmentedColormap.from_list("bleu_gris_rouge", ["#2a78d6", "#f0efec", "#e34948"])
 
+# Palette catégorielle à 3 slots (skill dataviz), un par famille comparée en 8.5 — ordre fixe,
+# jamais recalculé. Validée : `node scripts/validate_palette.js "#2a78d6,#eb6834,#1baf7a"` passe
+# les six contrôles (avertissement de contraste sur l'aqua, couvert par le tableau qui accompagne
+# chaque figure). Les références (triviale, règle à une variable) n'ont pas de slot : elles se
+# tracent en `ENCRE_ATTENUEE`, trait pointillé.
+FAMILLES_COULEURS = {
+    "lineaire": "#2a78d6",
+    "foret": "#eb6834",
+    "boosting": "#1baf7a",
+}
+
 
 def appliquer_style() -> None:
     """Style commun : fond clair, grille discrète, traits fins, texte en encres neutres."""
@@ -162,6 +173,94 @@ def tracer_correlations(fig: Figure, ax: Axes, correlations: pd.DataFrame, titre
     barre = fig.colorbar(image, ax=ax, shrink=0.75)
     barre.outline.set_visible(False)
     barre.set_label("corrélation de Spearman", size=8)
+    return ax
+
+
+def tracer_plis_apparies(
+    ax: Axes, evalue: pd.DataFrame, colonne: str, titre: str, etiquette_y: str
+) -> Axes:
+    """Score de chaque famille, pli par pli — la lecture appariée de 8.5.5.
+
+    Une ligne par famille comparée (couleur fixe, `FAMILLES_COULEURS`), sur le même axe des plis :
+    si une ligne domine systématiquement une autre, l'écart entre moyennes ne doit rien au hasard
+    du découpage — c'est ce que l'œil doit pouvoir voir avant le calcul de `ecart_apparie`.
+    """
+    for nom, sous_table in evalue.sort_values("pli").groupby("famille", sort=False):
+        couleur = FAMILLES_COULEURS.get(nom, ENCRE_ATTENUEE)
+        ax.plot(
+            sous_table["pli"],
+            sous_table[colonne],
+            color=couleur,
+            marker="o",
+            markersize=3,
+            linewidth=1.2,
+            label=nom,
+        )
+    ax.set_xlabel("pli (répétitions concaténées)")
+    ax.set_ylabel(etiquette_y)
+    ax.grid(axis="x", visible=False)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=7)
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+def tracer_roc_pr(
+    ax: Axes,
+    courbes: dict[str, tuple[pd.Series, pd.Series]],
+    titre: str,
+    etiquette_x: str,
+    etiquette_y: str,
+    diagonale: bool = False,
+) -> Axes:
+    """Courbes ROC ou précision-rappel, une par famille (8.5.6).
+
+    `courbes` associe un nom à un couple `(x, y)` déjà calculé (`sklearn.metrics.roc_curve` ou
+    `precision_recall_curve`, appelés dans le notebook — ce module ne fait que dessiner). Un nom
+    présent dans `FAMILLES_COULEURS` reçoit sa couleur pleine ; sinon, encre atténuée et trait
+    pointillé — c'est ainsi que les références se distinguent des familles comparées.
+    """
+    for nom, (x, y) in courbes.items():
+        if nom in FAMILLES_COULEURS:
+            ax.plot(x, y, color=FAMILLES_COULEURS[nom], linewidth=1.5, label=nom)
+        else:
+            ax.plot(x, y, color=ENCRE_ATTENUEE, linewidth=1, linestyle=":", label=nom)
+    if diagonale:
+        ax.plot([0, 1], [0, 1], color=AXE, linewidth=1, linestyle="--")
+    ax.set_xlabel(etiquette_x)
+    ax.set_ylabel(etiquette_y)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1.02)
+    ax.legend(loc="lower right" if diagonale else "lower left", fontsize=7)
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+def tracer_gain(ax: Axes, courbes: dict[str, pd.DataFrame], titre: str) -> Axes:
+    """Courbe de gain cumulé : rappel à capacité fixée, sur toute la plage des capacités (8.5.6).
+
+    `courbes` associe un nom à la table rendue par `evaluation.courbe_gain` (colonnes `part`,
+    `rappel`). La diagonale — rappel = part contactée — est la référence du hasard : c'est
+    exactement ce que rendrait un score constant (`rappel_a_capacite`, la référence triviale).
+    """
+    ax.plot([0, 1], [0, 1], color=AXE, linewidth=1, linestyle="--", label="hasard")
+    for nom, courbe in courbes.items():
+        couleur = FAMILLES_COULEURS.get(nom, ENCRE_ATTENUEE)
+        style = "-" if nom in FAMILLES_COULEURS else ":"
+        epaisseur = 1.5 if nom in FAMILLES_COULEURS else 1
+        ax.plot(
+            courbe["part"],
+            courbe["rappel"],
+            color=couleur,
+            linewidth=epaisseur,
+            linestyle=style,
+            label=nom,
+        )
+    ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    ax.set_xlabel("part du portefeuille contactée")
+    ax.set_ylabel("résiliations captées")
+    ax.legend(loc="lower right", fontsize=7)
+    ax.set_title(titre, pad=10)
     return ax
 
 

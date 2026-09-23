@@ -114,3 +114,22 @@ def test_variables_construites_absentes_ne_font_pas_echouer_les_pipelines(
         modele.fit(X, y)
         probabilites = modele.predict_proba(X)[:, 1]
         assert not np.isnan(probabilites).any()
+
+
+def test_plan_ordinal_donne_une_colonne_au_lieu_de_quatre(X: pd.DataFrame, y: pd.Series) -> None:
+    """8.5.8 : `plan` en ordinal remplace ses quatre indicatrices par une seule colonne — les
+    sept autres catégorielles restent en disjonctif, donc l'écart de colonnes vaut exactement 3."""
+    disjonctif = pipelines.pipeline_lineaire(plan_ordinal=False)
+    ordinal = pipelines.pipeline_lineaire(plan_ordinal=True)
+    disjonctif.fit(X, y)
+    ordinal.fit(X, y)
+    colonnes_disjonctif = disjonctif.named_steps["pretraitement"].transform(X).shape[1]
+    colonnes_ordinal = ordinal.named_steps["pretraitement"].transform(X).shape[1]
+    assert colonnes_disjonctif - colonnes_ordinal == 3
+
+
+def test_plan_ordinal_produit_des_probabilites(X: pd.DataFrame, y: pd.Series) -> None:
+    modele = pipelines.pipeline_lineaire(plan_ordinal=True)
+    modele.fit(X, y)
+    probabilites = modele.predict_proba(X)[:, 1]
+    assert ((probabilites >= 0) & (probabilites <= 1)).all()

@@ -73,3 +73,24 @@ def test_reproductible_a_graine_fixee(
     seconde = tuning.regler(gold, "lineaire", **kwargs)
     assert premiere.best_params == seconde.best_params
     assert premiere.best_value == pytest.approx(seconde.best_value)
+
+
+class TestFabriqueReglee:
+    def test_applique_les_parametres_avec_le_prefixe_modele(self) -> None:
+        fabrique = tuning.fabrique_reglee("lineaire", {"C": 3.5})
+        pipeline = fabrique()
+        assert pytest.approx(3.5) == pipeline.named_steps["modele"].C
+
+    def test_famille_inconnue_rejetee(self) -> None:
+        with pytest.raises(ValueError, match="famille inconnue"):
+            tuning.fabrique_reglee("famille_qui_n_existe_pas", {})
+
+    def test_pipeline_reglee_s_ajuste(self, gold: pd.DataFrame) -> None:
+        X = gold.drop(columns=[config.TARGET_CLASSIFICATION])
+        y = gold[config.TARGET_CLASSIFICATION]
+        fabrique = tuning.fabrique_reglee("foret", {"n_estimators": 50, "max_depth": 4})
+        pipeline = fabrique()
+        pipeline.fit(X, y)
+        probabilites = pipeline.predict_proba(X)[:, 1]
+        assert ((probabilites >= 0) & (probabilites <= 1)).all()
+        assert pipeline.named_steps["modele"].n_estimators == 50

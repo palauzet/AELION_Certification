@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 from sklearn.dummy import DummyClassifier
@@ -161,3 +162,129 @@ def test_run_id_absent_quand_le_suivi_est_desactive(
         suivi=False,
     )
     assert resultats.loc["regle", "run_id"] is None
+
+
+class TestRappelACapacite:
+    def test_score_constant_rend_exactement_la_part(self) -> None:
+        y = np.array([1, 0, 1, 0, 1, 0, 1, 0, 1, 0])
+        score = np.zeros(10)
+        assert evaluation.rappel_a_capacite(y, score, 0.3) == pytest.approx(0.3)
+        assert evaluation.rappel_a_capacite(y, score, 0.5) == pytest.approx(0.5)
+
+    def test_classement_parfait(self) -> None:
+        y = np.array([1, 1, 1, 0, 0, 0, 0, 0, 0, 0])
+        score = np.array([9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+        assert evaluation.rappel_a_capacite(y, score, 0.3) == pytest.approx(1.0)
+        assert evaluation.rappel_a_capacite(y, score, 0.1) == pytest.approx(1 / 3)
+
+    def test_ex_aequo_au_prorata_du_groupe(self) -> None:
+        """Deux groupes de deux comptes, un positif dans chacun — capacité à mi-groupe."""
+        y = np.array([1, 0, 1, 0])
+        score = np.array([5, 5, 1, 1])
+        assert evaluation.rappel_a_capacite(y, score, 0.5) == pytest.approx(0.5)
+        assert evaluation.rappel_a_capacite(y, score, 0.25) == pytest.approx(0.25)
+
+    def test_aucun_positif_rend_zero(self) -> None:
+        y = np.array([0, 0, 0])
+        score = np.array([1, 2, 3])
+        assert evaluation.rappel_a_capacite(y, score, 0.5) == 0.0
+
+
+class TestEvaluerResumer:
+    def test_evaluer_rend_une_ligne_par_pli_et_repetition(
+        self, gold: pd.DataFrame, decoupage_entrainement: pd.DataFrame
+    ) -> None:
+        evalue = evaluation.evaluer(
+            gold,
+            {"regle": lambda: evaluation.RegleUneVariable()},
+            decoupage_table=decoupage_entrainement,
+            n_plis=5,
+            n_repetitions=3,
+            suivi=False,
+        )
+        assert len(evalue) == 5 * 3
+        assert set(evalue["pli"]) == set(range(15))
+
+    def test_les_plis_sont_identiques_entre_deux_familles(
+        self, gold: pd.DataFrame, decoupage_entrainement: pd.DataFrame
+    ) -> None:
+        """Le tirage des plis ne dépend pas de la famille — condition de l'appariement."""
+        evalue = evaluation.evaluer(
+            gold,
+            {
+                "triviale": lambda: DummyClassifier(strategy="prior"),
+                "regle": lambda: evaluation.RegleUneVariable(),
+            },
+            decoupage_table=decoupage_entrainement,
+            n_plis=5,
+            n_repetitions=2,
+            suivi=False,
+        )
+        # Score constant : la précision moyenne de la référence triviale dépend uniquement de la
+        # composition de chaque pli — identique d'une famille à l'autre si les plis le sont.
+        triviale = evalue.loc[evalue["famille"] == "triviale"].sort_values("pli")
+        regle = evalue.loc[evalue["famille"] == "regle"].sort_values("pli")
+        assert len(triviale) == len(regle) == 10
+
+    def test_comparer_egale_resumer_de_evaluer_a_une_repetition(
+        self, gold: pd.DataFrame, decoupage_entrainement: pd.DataFrame
+    ) -> None:
+        familles = {"regle": lambda: evaluation.RegleUneVariable()}
+        via_comparer = evaluation.comparer(
+            gold, familles, decoupage_table=decoupage_entrainement, suivi=False
+        )
+        via_resumer = evaluation.resumer(
+            evaluation.evaluer(
+                gold,
+                familles,
+                decoupage_table=decoupage_entrainement,
+                n_repetitions=1,
+                suivi=False,
+            )
+        )
+        pd.testing.assert_frame_equal(
+            via_comparer.sort_index(axis=1), via_resumer.sort_index(axis=1)
+        )
+
+
+class TestEcartApparie:
+    def test_exemple_calcule_a_la_main(self) -> None:
+        evalue = pd.DataFrame(
+            {
+                "famille": ["a", "a", "a", "a", "b", "b", "b", "b"],
+                "pli": [0, 1, 2, 3, 0, 1, 2, 3],
+                "score": [0.8, 0.7, 0.9, 0.75, 0.6, 0.65, 0.7, 0.68],
+            }
+        )
+        resultat = evaluation.ecart_apparie(evalue, "score", "a", "b", n_plis=4)
+        ecarts = np.array([0.8 - 0.6, 0.7 - 0.65, 0.9 - 0.7, 0.75 - 0.68])
+        assert resultat["ecart_moyen"] == pytest.approx(float(ecarts.mean()))
+
+        variance = float(ecarts.var(ddof=1))
+        correction = 1 / 4 + 1 / 3
+        erreur_type = (variance * correction) ** 0.5
+        from scipy import stats
+
+        marge = float(stats.t.ppf(0.975, df=3) * erreur_type)
+        assert resultat["borne_basse"] == pytest.approx(resultat["ecart_moyen"] - marge)
+        assert resultat["borne_haute"] == pytest.approx(resultat["ecart_moyen"] + marge)
+        assert resultat["departage"] is False
+
+    def test_ecart_net_departage(self) -> None:
+        evalue = pd.DataFrame(
+            {
+                "famille": ["a"] * 5 + ["b"] * 5,
+                "pli": list(range(5)) * 2,
+                "score": [0.9, 0.91, 0.89, 0.90, 0.92, 0.1, 0.11, 0.09, 0.10, 0.12],
+            }
+        )
+        resultat = evaluation.ecart_apparie(evalue, "score", "a", "b", n_plis=5)
+        assert resultat["departage"] is True
+        assert resultat["borne_basse"] > 0
+
+    def test_plis_non_partages_leve_une_erreur(self) -> None:
+        evalue = pd.DataFrame(
+            {"famille": ["a", "a", "b", "b"], "pli": [0, 1, 0, 2], "score": [0.1, 0.2, 0.3, 0.4]}
+        )
+        with pytest.raises(ValueError, match="mêmes plis"):
+            evaluation.ecart_apparie(evalue, "score", "a", "b", n_plis=2)

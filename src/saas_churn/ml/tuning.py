@@ -9,11 +9,12 @@ encore de quoi extraire la meilleure performance de la seule famille qui sera re
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import optuna
 import pandas as pd
+from sklearn.base import BaseEstimator
 from sklearn.model_selection import cross_val_score
 
 from saas_churn import config
@@ -109,3 +110,28 @@ def regler(
         etude.optimize(objectif, n_trials=n_essais)
 
     return etude
+
+
+def fabrique_reglee(
+    nom_famille: str, meilleurs_parametres: Mapping[str, object]
+) -> Callable[[], BaseEstimator]:
+    """Fabrique la famille réglée : les mêmes valeurs par défaut que `pipelines.FAMILLES`, les
+    hyperparamètres remplacés par ceux que `regler()` a trouvés (`etude.best_params`).
+
+    `meilleurs_parametres` porte les noms donnés à `trial.suggest_*` (`"C"`, `"n_estimators"`...),
+    sans le préfixe `modele__` — c'est `espace(trial)` qui l'ajoute pendant le réglage ; c'est ici
+    qu'il faut le rajouter pour appliquer le même résultat à un pipeline neuf.
+    """
+    if nom_famille not in pipelines.FAMILLES:
+        raise ValueError(
+            f"famille inconnue : {nom_famille!r} — attendu parmi {sorted(pipelines.FAMILLES)}"
+        )
+
+    def fabrique() -> BaseEstimator:
+        pipeline = pipelines.FAMILLES[nom_famille]()
+        pipeline.set_params(
+            **{f"modele__{cle}": valeur for cle, valeur in meilleurs_parametres.items()}
+        )
+        return pipeline
+
+    return fabrique

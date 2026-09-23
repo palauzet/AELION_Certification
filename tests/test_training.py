@@ -67,3 +67,10 @@ def test_main_etape_reglage_ecrit_le_fichier(gold: pd.DataFrame, tmp_path, monke
     assert code == 0
     lu = pd.read_csv(destination, index_col=0)
     assert len(lu) == 3
+
+
+def test_comparer_avec_repetitions_garde_la_meme_forme(gold: pd.DataFrame) -> None:
+    simple = training.comparer(n_plis=3, n_repetitions=1, suivi=False, gold=gold)
+    repete = training.comparer(n_plis=3, n_repetitions=2, suivi=False, gold=gold)
+    assert list(simple.columns) == list(repete.columns)
+    assert set(simple.index) == set(repete.index)
