@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import (
     FunctionTransformer,
@@ -26,7 +26,7 @@ from sklearn.preprocessing import (
     OrdinalEncoder,
     StandardScaler,
 )
-from xgboost import XGBClassifier
+from xgboost import XGBClassifier, XGBRegressor
 
 from saas_churn import config
 from saas_churn.data import cleaning
@@ -271,4 +271,132 @@ FAMILLES = {
     "lineaire": pipeline_lineaire,
     "foret": pipeline_foret,
     "boosting": pipeline_boosting,
+}
+
+
+def pipeline_lineaire_regression() -> TransformedTargetRegressor:
+    """Même prétraitement que `pipeline_lineaire`, régression Ridge plutôt que logistique.
+
+    La cible (valeur vie client) est enveloppée en `log1p` / `expm1` : son asymétrie brute (5,6)
+    tombe à 0,18 en log — sans cette transformation, l'erreur quadratique serait dominée par une
+    poignée de comptes à très forte valeur, pour les trois familles (8.6).
+    """
+    categorielle_disjonctive = (
+        "categorielle",
+        Pipeline(
+            [
+                ("objet", FunctionTransformer(_vers_objet)),
+                (
+                    "comblement",
+                    SimpleImputer(strategy="constant", fill_value=MODALITE_INCONNUE),
+                ),
+                ("encodage", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+            ]
+        ),
+        _categorielles,
+    )
+    transformateurs = [
+        (
+            "numerique_log",
+            Pipeline(
+                [
+                    ("flottant", FunctionTransformer(_vers_flottant)),
+                    ("comblement", SimpleImputer(strategy="median")),
+                    ("log", FunctionTransformer(np.log1p)),
+                ]
+            ),
+            _numeriques_log,
+        ),
+        (
+            "numerique_brute",
+            Pipeline(
+                [
+                    ("flottant", FunctionTransformer(_vers_flottant)),
+                    ("comblement", SimpleImputer(strategy="median")),
+                ]
+            ),
+            _numeriques_brutes,
+        ),
+        categorielle_disjonctive,
+    ]
+    pretraitement = ColumnTransformer(transformers=transformateurs)
+    pipeline = Pipeline(
+        [
+            ("pretraitement", pretraitement),
+            ("echelle", StandardScaler()),
+            ("modele", Ridge(random_state=config.GRAINE)),
+        ]
+    )
+    return TransformedTargetRegressor(regressor=pipeline, func=np.log1p, inverse_func=np.expm1)
+
+
+def pipeline_foret_regression() -> TransformedTargetRegressor:
+    """Même prétraitement que `pipeline_foret`, forêt de régression — cible en `log1p` (8.6),
+    comme les deux autres familles de régression, pour une comparaison à métriques comparables."""
+    pretraitement = ColumnTransformer(
+        transformers=[
+            (
+                "numerique",
+                Pipeline(
+                    [
+                        ("flottant", FunctionTransformer(_vers_flottant)),
+                        ("comblement", SimpleImputer(strategy="median")),
+                    ]
+                ),
+                _numeriques_toutes,
+            ),
+            (
+                "categorielle",
+                Pipeline(
+                    [
+                        ("objet", FunctionTransformer(_vers_objet)),
+                        (
+                            "comblement",
+                            SimpleImputer(strategy="constant", fill_value=MODALITE_INCONNUE),
+                        ),
+                        ("encodage", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+                    ]
+                ),
+                _categorielles,
+            ),
+        ]
+    )
+    pipeline = Pipeline(
+        [
+            ("pretraitement", pretraitement),
+            ("modele", RandomForestRegressor(random_state=config.GRAINE)),
+        ]
+    )
+    return TransformedTargetRegressor(regressor=pipeline, func=np.log1p, inverse_func=np.expm1)
+
+
+def pipeline_boosting_regression() -> TransformedTargetRegressor:
+    """Même prétraitement que `pipeline_boosting`, gradient boosting de régression — cible en
+    `log1p` (8.6), comme les deux autres familles de régression."""
+    pretraitement = ColumnTransformer(
+        transformers=[
+            ("numerique", FunctionTransformer(_vers_flottant), _numeriques_toutes),
+            ("categorielle", FunctionTransformer(_vers_categorie), _categorielles),
+        ]
+    ).set_output(transform="pandas")
+    pipeline = Pipeline(
+        [
+            ("pretraitement", pretraitement),
+            (
+                "modele",
+                XGBRegressor(
+                    enable_categorical=True,
+                    tree_method="hist",
+                    random_state=config.GRAINE,
+                ),
+            ),
+        ]
+    )
+    return TransformedTargetRegressor(regressor=pipeline, func=np.log1p, inverse_func=np.expm1)
+
+
+FAMILLES_REGRESSION = {
+    "lineaire": pipeline_lineaire_regression,
+    "foret": pipeline_foret_regression,
+    "boosting": pipeline_boosting_regression,
 }

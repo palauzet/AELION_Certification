@@ -5,7 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.dummy import DummyClassifier
+from sklearn.dummy import DummyClassifier, DummyRegressor
+from sklearn.model_selection import RepeatedKFold, RepeatedStratifiedKFold
 
 from saas_churn import config
 from saas_churn.data import manifeste
@@ -288,3 +289,62 @@ class TestEcartApparie:
         )
         with pytest.raises(ValueError, match="mêmes plis"):
             evaluation.ecart_apparie(evalue, "score", "a", "b", n_plis=2)
+
+
+# --- Régression, cible secondaire (8.6) --------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def gold_clv() -> pd.DataFrame:
+    """Un extrait réel de gold/clv, assez grand pour cinq plis."""
+    return pd.read_parquet(config.GOLD_CLV).head(300)
+
+
+@pytest.fixture(scope="module")
+def decoupage_entrainement_clv(gold_clv: pd.DataFrame) -> pd.DataFrame:
+    ids = list(gold_clv.index) + ["CLI-999901", "CLI-999902"]
+    jeux = [ENTRAINEMENT] * len(gold_clv) + [TEST, TEST]
+    return pd.DataFrame({"client_id": pd.array(ids, dtype="string"), "jeu": jeux})
+
+
+def test_plis_stratifie_par_defaut() -> None:
+    assert isinstance(evaluation.plis(5), RepeatedStratifiedKFold)
+
+
+def test_plis_non_stratifie_pour_une_cible_continue() -> None:
+    assert isinstance(evaluation.plis(5, stratifie=False), RepeatedKFold)
+
+
+def test_comparer_regression_rend_rmse_mae_r2(
+    gold_clv: pd.DataFrame, decoupage_entrainement_clv: pd.DataFrame
+) -> None:
+    resultat = evaluation.comparer(
+        gold_clv,
+        {"moyenne": lambda: DummyRegressor(strategy="mean")},
+        cible=config.TARGET_REGRESSION,
+        decoupage_table=decoupage_entrainement_clv,
+        n_plis=5,
+        suivi=False,
+        metriques=evaluation.METRIQUES_REGRESSION,
+        stratifie=False,
+    )
+    assert list(resultat.index) == ["moyenne"]
+    for colonne in ("rmse", "mae", "r2"):
+        assert colonne in resultat.columns
+        assert f"{colonne}_ecart_type" in resultat.columns
+    # La référence moyenne ne bat jamais mieux que R² ≈ 0 : elle ne connaît aucune variable.
+    assert resultat.loc["moyenne", "r2"] < 0.1
+
+
+def test_predictions_hors_pli_regression_couvre_toute_la_table(
+    gold_clv: pd.DataFrame, decoupage_entrainement_clv: pd.DataFrame
+) -> None:
+    predictions = evaluation.predictions_hors_pli_regression(
+        gold_clv,
+        lambda: DummyRegressor(strategy="mean"),
+        cible=config.TARGET_REGRESSION,
+        decoupage_table=decoupage_entrainement_clv,
+        n_plis=5,
+    )
+    assert len(predictions) == len(gold_clv)
+    assert set(predictions.index) == set(gold_clv.index)

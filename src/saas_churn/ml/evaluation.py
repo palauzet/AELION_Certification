@@ -26,8 +26,13 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.metrics import make_scorer
-from sklearn.model_selection import RepeatedStratifiedKFold, cross_val_predict, cross_validate
+from sklearn.metrics import make_scorer, mean_absolute_error, r2_score, root_mean_squared_error
+from sklearn.model_selection import (
+    RepeatedKFold,
+    RepeatedStratifiedKFold,
+    cross_val_predict,
+    cross_validate,
+)
 
 from saas_churn import config
 from saas_churn.data import decoupage, manifeste
@@ -74,6 +79,16 @@ METRIQUES_METIER = {
     "rappel_10": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.10),
     "rappel_20": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.20),
     "rappel_30": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.30),
+}
+
+# Cible secondaire (8.6) : RMSE et MAE calculées en euros, après retour de l'échelle log portée
+# par chaque pipeline de régression (`pipelines.FAMILLES_REGRESSION`) — les trois familles et la
+# référence sont donc comparées sur la même échelle, malgré l'entraînement en log pour les trois
+# premières.
+METRIQUES_REGRESSION = {
+    "rmse": make_scorer(root_mean_squared_error),
+    "mae": make_scorer(mean_absolute_error),
+    "r2": make_scorer(r2_score),
 }
 
 
@@ -234,18 +249,23 @@ def suivre(
                 warnings.warn(f"clôture du suivi MLflow en échec : {erreur}", stacklevel=2)
 
 
-def plis(n_plis: int, n_repetitions: int = 1) -> RepeatedStratifiedKFold:
-    """Mêmes plis stratifiés, ici, dans le réglage (`tuning.regler`) et la comparaison approfondie
-    (8.5.4) : tous jugent sur le même découpage, à graine fixée.
+def plis(
+    n_plis: int, n_repetitions: int = 1, stratifie: bool = True
+) -> RepeatedStratifiedKFold | RepeatedKFold:
+    """Mêmes plis, ici, dans le réglage (`tuning.regler`) et la comparaison approfondie (8.5.4) :
+    tous jugent sur le même découpage, à graine fixée.
 
     `n_repetitions > 1` répète le découpage en plis avec un tirage différent à chaque fois — les
     mêmes 5 plis qu'une comparaison simple, répétés, pas 25 plis indépendants. C'est ce qui permet
     l'appariement de 8.5.5 : le pli 0 de la répétition 2 partage son tirage entre toutes les
     familles comparées dans le même appel.
+
+    `stratifie=False` (8.6) : la cible secondaire est continue, pas une classe — la stratification
+    n'a pas de sens et `RepeatedStratifiedKFold` échouerait (chaque valeur y formerait sa propre
+    « classe » à un seul membre).
     """
-    return RepeatedStratifiedKFold(
-        n_splits=n_plis, n_repeats=n_repetitions, random_state=config.GRAINE
-    )
+    cv = RepeatedStratifiedKFold if stratifie else RepeatedKFold
+    return cv(n_splits=n_plis, n_repeats=n_repetitions, random_state=config.GRAINE)
 
 
 def evaluer(
@@ -256,12 +276,18 @@ def evaluer(
     n_plis: int = N_PLIS,
     n_repetitions: int = 1,
     suivi: bool = True,
+    metriques: Mapping[str, Any] | None = None,
+    stratifie: bool = True,
 ) -> pd.DataFrame:
     """Résultat **pli par pli** de chaque famille, sur les métriques métier — un run MLflow par
     famille (moyenne, comme avant), le détail pli par pli restant dans la table rendue.
 
     `familles` associe un nom à une fabrique (comme `pipelines.FAMILLES`, ou `RegleUneVariable`
     enveloppée) : chaque fabrique est appelée une fois par famille, jamais réutilisée entre elles.
+
+    `metriques` et `stratifie=False` (8.6) : la cible secondaire, continue, se compare avec
+    `METRIQUES_REGRESSION` sur des plis non stratifiés — tout le reste du protocole (suivi, coût,
+    refus du jeu de test) reste identique à la cible principale.
     """
     decoupage_table = (
         decoupage_table if decoupage_table is not None else decoupage.charger_decoupage()
@@ -270,9 +296,9 @@ def evaluer(
 
     X = table.drop(columns=[cible])
     y = table[cible]
-    plis_ = plis(n_plis, n_repetitions)
+    plis_ = plis(n_plis, n_repetitions, stratifie=stratifie)
     empreinte = manifeste.empreinte_table(table)
-    metriques = METRIQUES_METIER
+    metriques = metriques if metriques is not None else METRIQUES_METIER
 
     lignes = []
     for nom, fabrique in familles.items():
@@ -325,6 +351,8 @@ def comparer(
     decoupage_table: pd.DataFrame | None = None,
     n_plis: int = N_PLIS,
     suivi: bool = True,
+    metriques: Mapping[str, Any] | None = None,
+    stratifie: bool = True,
 ) -> pd.DataFrame:
     """Précision moyenne, AUC ROC et rappel à capacité fixée de chaque famille, en validation
     croisée stratifiée — moyenne et écart-type sur une seule répétition (`evaluer` + `resumer`)."""
@@ -337,6 +365,8 @@ def comparer(
             n_plis=n_plis,
             n_repetitions=1,
             suivi=suivi,
+            metriques=metriques,
+            stratifie=stratifie,
         )
     )
 
@@ -397,6 +427,26 @@ def predictions_hors_pli(
     y = table[cible]
     probabilites = cross_val_predict(fabrique(), X, y, cv=plis(n_plis), method="predict_proba")
     return pd.Series(probabilites[:, 1], index=table.index, name="probabilite")
+
+
+def predictions_hors_pli_regression(
+    table: pd.DataFrame,
+    fabrique: Callable[[], BaseEstimator],
+    cible: str = config.TARGET_REGRESSION,
+    decoupage_table: pd.DataFrame | None = None,
+    n_plis: int = N_PLIS,
+) -> pd.Series:
+    """Valeur prédite de chaque compte, obtenue par le pli où il n'a pas servi à l'ajustement —
+    homologue de `predictions_hors_pli` pour une cible continue (8.6.3, figure prédit / observé)."""
+    decoupage_table = (
+        decoupage_table if decoupage_table is not None else decoupage.charger_decoupage()
+    )
+    verifier_entrainement_seul(table, decoupage_table)
+
+    X = table.drop(columns=[cible])
+    y = table[cible]
+    predictions = cross_val_predict(fabrique(), X, y, cv=plis(n_plis, stratifie=False))
+    return pd.Series(predictions, index=table.index, name="prediction")
 
 
 def ablation(

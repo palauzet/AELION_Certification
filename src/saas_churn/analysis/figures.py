@@ -264,6 +264,31 @@ def tracer_gain(ax: Axes, courbes: dict[str, pd.DataFrame], titre: str) -> Axes:
     return ax
 
 
+def tracer_predit_observe(ax: Axes, observe: pd.Series, predit: pd.Series, titre: str) -> Axes:
+    """Valeur prédite contre valeur observée, hors pli — la cible secondaire (8.6).
+
+    Échelle log-log : la cible est très asymétrique (maximum 2 000 000 €, médiane 11 200 €), une
+    échelle linéaire écraserait la masse des petits comptes dans un coin du graphique. La diagonale
+    marque la prédiction parfaite, pas une régression ajustée sur le nuage de points.
+    """
+    ax.scatter(observe, predit, s=10, color=SERIE_UNIQUE, alpha=0.4, edgecolors="none")
+    limite_basse = min(observe.min(), predit.min())
+    limite_haute = max(observe.max(), predit.max())
+    ax.plot(
+        [limite_basse, limite_haute],
+        [limite_basse, limite_haute],
+        color=AXE,
+        linewidth=1,
+        linestyle="--",
+    )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("valeur observée (€)")
+    ax.set_ylabel("valeur prédite (€)")
+    ax.set_title(titre, pad=10)
+    return ax
+
+
 def enregistrer_figure(fig: Figure, nom: str) -> Path:
     """Enregistre la figure en PNG dans `reports/figures/` et renvoie son chemin.
 

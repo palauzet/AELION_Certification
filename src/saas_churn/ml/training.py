@@ -1,14 +1,14 @@
-"""Comparaison et réglage des modèles de résiliation, exécutable sans notebook — C4/C5/C9.
+"""Comparaison et réglage des modèles de résiliation et de valeur vie client, exécutable sans
+notebook — C4/C5/C9.
 
 Le notebook montre les preuves ; c'est ce module qui fait le travail, et c'est lui qui tournera en
 exploitation pour un réentraînement périodique. Comme `data/preparation.py` pour la couche gold,
 un seul chemin de code sert le notebook et la commande — une divergence entre les deux serait une
 promesse de reproductibilité rompue.
 
-Seule la cible `churn` (classification) est couverte ici. La cible secondaire
-`valeur_vie_client_eur` (régression) suit un protocole différent — métriques, références,
-familles candidates — et n'est pas encore construite ; elle rejoindra ce module quand la
-sous-partie régression de la section 8 sera écrite.
+La cible secondaire `valeur_vie_client_eur` (régression, `comparer_clv`) suit un protocole plus
+court que la cible principale (8.6, sous-partie compacte) : pas de réglage à budget égal, une
+seule comparaison à réglages par défaut.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
-from sklearn.dummy import DummyClassifier
+from sklearn.dummy import DummyClassifier, DummyRegressor
 
 from saas_churn import config
 from saas_churn.data.decoupage import ENTRAINEMENT, charger_decoupage, extraire
@@ -29,6 +29,12 @@ from saas_churn.ml import evaluation, pipelines, tuning
 REFERENCES = {
     "triviale": lambda: DummyClassifier(strategy="prior"),
     "regle_une_variable": lambda: evaluation.RegleUneVariable(),
+}
+
+# La référence à battre pour la valeur vie client (8.6) : la moyenne du jeu d'entraînement, sans
+# aucune variable explicative — pas enveloppée en log, pour rester la moyenne arithmétique promise.
+REFERENCES_CLV = {
+    "moyenne": lambda: DummyRegressor(strategy="mean"),
 }
 
 
@@ -59,6 +65,28 @@ def comparer(
     )
 
 
+def comparer_clv(
+    n_plis: int = evaluation.N_PLIS,
+    suivi: bool = True,
+    gold: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """La référence (moyenne) et les trois familles de régression, réglages par défaut — 8.6,
+    sous-partie compacte : pas de réglage à budget égal, une seule validation croisée non
+    stratifiée (cible continue)."""
+    gold = gold if gold is not None else pd.read_parquet(config.GOLD_CLV)
+    entrainement = _entrainement_seul(gold)
+    familles = {**REFERENCES_CLV, **pipelines.FAMILLES_REGRESSION}
+    return evaluation.comparer(
+        entrainement,
+        familles,
+        cible=config.TARGET_REGRESSION,
+        n_plis=n_plis,
+        suivi=suivi,
+        metriques=evaluation.METRIQUES_REGRESSION,
+        stratifie=False,
+    )
+
+
 def regler(
     n_essais: int = tuning.N_ESSAIS,
     n_plis: int = evaluation.N_PLIS,
@@ -86,9 +114,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
     analyseur.add_argument(
         "--etape",
         required=True,
-        choices=["comparaison", "reglage"],
+        choices=["comparaison", "reglage", "comparaison-clv"],
         help="« comparaison » : deux références et trois familles à réglages par défaut ; "
-        "« reglage » : budget égal par famille, avant de choisir",
+        "« reglage » : budget égal par famille, avant de choisir ; "
+        "« comparaison-clv » : cible secondaire (valeur vie client), sous-partie compacte (8.6)",
     )
     analyseur.add_argument("--n-essais", type=int, default=tuning.N_ESSAIS)
     analyseur.add_argument("--n-plis", type=int, default=evaluation.N_PLIS)
@@ -108,6 +137,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
             n_repetitions=options.n_repetitions,
             suivi=not options.sans_suivi,
         )
+    elif options.etape == "comparaison-clv":
+        resultats = comparer_clv(n_plis=options.n_plis, suivi=not options.sans_suivi)
     else:
         resultats = regler(
             n_essais=options.n_essais, n_plis=options.n_plis, suivi=not options.sans_suivi

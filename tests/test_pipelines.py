@@ -133,3 +133,56 @@ def test_plan_ordinal_produit_des_probabilites(X: pd.DataFrame, y: pd.Series) ->
     modele.fit(X, y)
     probabilites = modele.predict_proba(X)[:, 1]
     assert ((probabilites >= 0) & (probabilites <= 1)).all()
+
+
+# --- Régression, cible secondaire (8.6) --------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def gold_clv() -> pd.DataFrame:
+    return pd.read_parquet(config.GOLD_CLV).head(200)
+
+
+@pytest.fixture(scope="module")
+def X_clv(gold_clv: pd.DataFrame) -> pd.DataFrame:
+    return gold_clv.drop(columns=[config.TARGET_REGRESSION])
+
+
+@pytest.fixture(scope="module")
+def y_clv(gold_clv: pd.DataFrame) -> pd.Series:
+    return gold_clv[config.TARGET_REGRESSION]
+
+
+@pytest.mark.parametrize("nom", ["lineaire", "foret", "boosting"])
+def test_pipeline_regression_ajuste_et_produit_des_valeurs_positives(
+    nom: str, X_clv: pd.DataFrame, y_clv: pd.Series
+) -> None:
+    """La cible (valeur vie client) est strictement positive ; le retour de l'échelle log
+    (`expm1`) doit le rester."""
+    modele = pipelines.FAMILLES_REGRESSION[nom]()
+    modele.fit(X_clv, y_clv)
+    predictions = modele.predict(X_clv)
+    assert predictions.shape == (len(X_clv),)
+    assert (predictions > 0).all()
+
+
+@pytest.mark.parametrize("nom", ["lineaire", "foret", "boosting"])
+def test_absence_d_etat_regression_une_ligne_seule_donne_le_meme_resultat(
+    nom: str, X_clv: pd.DataFrame, y_clv: pd.Series
+) -> None:
+    modele = pipelines.FAMILLES_REGRESSION[nom]()
+    modele.fit(X_clv, y_clv)
+    en_lot = modele.predict(X_clv)
+    ligne_isolee = modele.predict(X_clv.iloc[[5]])
+    assert ligne_isolee[0] == pytest.approx(en_lot[5])
+
+
+def test_pipeline_regression_variables_construites_absentes_sans_echec(
+    X_clv: pd.DataFrame, y_clv: pd.Series
+) -> None:
+    assert X_clv[["ecart_sla_h", "nb_integrations"]].isna().any().all()
+    for nom in ("lineaire", "foret", "boosting"):
+        modele = pipelines.FAMILLES_REGRESSION[nom]()
+        modele.fit(X_clv, y_clv)
+        predictions = modele.predict(X_clv)
+        assert not np.isnan(predictions).any()

@@ -74,3 +74,41 @@ def test_comparer_avec_repetitions_garde_la_meme_forme(gold: pd.DataFrame) -> No
     repete = training.comparer(n_plis=3, n_repetitions=2, suivi=False, gold=gold)
     assert list(simple.columns) == list(repete.columns)
     assert set(simple.index) == set(repete.index)
+
+
+# --- Régression, cible secondaire (8.6) --------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def gold_clv() -> pd.DataFrame:
+    """Un extrait réel de gold/clv, restreint aux comptes d'entraînement du découpage réel."""
+    return pd.read_parquet(config.GOLD_CLV).head(400)
+
+
+def test_comparer_clv_rend_une_reference_et_trois_familles(gold_clv: pd.DataFrame) -> None:
+    resultats = training.comparer_clv(n_plis=3, suivi=False, gold=gold_clv)
+    assert set(resultats.index) == {"moyenne", "lineaire", "foret", "boosting"}
+    for colonne in ("rmse", "mae", "r2"):
+        assert colonne in resultats.columns
+    assert (resultats["rmse"] > 0).all()
+
+
+def test_main_etape_comparaison_clv_ecrit_le_fichier(
+    gold_clv: pd.DataFrame, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(pd, "read_parquet", lambda *_a, **_k: gold_clv)
+    destination = tmp_path / "comparaison_clv.csv"
+    code = training.main(
+        [
+            "--etape",
+            "comparaison-clv",
+            "--n-plis",
+            "3",
+            "--sans-suivi",
+            "--destination",
+            str(destination),
+        ]
+    )
+    assert code == 0
+    lu = pd.read_csv(destination, index_col=0)
+    assert len(lu) == 4
