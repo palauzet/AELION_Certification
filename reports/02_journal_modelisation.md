@@ -26,7 +26,7 @@
 - **Choix** : script de renumérotation par cascade décroissante (`4.9→4.10`, `4.8→4.9`, `4.7→4.8`, `4.6→4.7`), assertion préalable sur le nombre total de renvois attendu (52, compté par grep avant modification), assertion finale sur l'absence de « 4.6 » résiduel avant d'occuper ce numéro. Contenu du nouvel axe : ce que le système consomme réellement (entraînement, pas le scoring périodique posé en 2.1), pourquoi le mesurer malgré un ordre de grandeur modeste, la frugalité comme critère de départage entre modèles à résultats équivalents, la limite de la mesure sur poste de travail (estimation matérielle, pas un relevé), le hors-périmètre explicite (hébergement, stockage).
 - **Décision déléguée** : cinquième garde-fou « frugalité » proposé en 4.10 — tranché par un agent Opus (non, pas de même nature que les quatre engagements de gouvernance existants, et 4.6 renvoie déjà correctement à 4.7.7 sans avoir besoin d'un garde-fou dédié). Non ajouté.
 - **Vérification** : `nbformat.validate` OK (141 cellules) ; `uv run python tools/generer_sommaire.py` → 15 sections, 42 sous-sections, 57 ancres, 57 liens, aucun orphelin ; renvois croisés vérifiés cellule par cellule après renumérotation ; `pytest` (92), `ruff` sans erreur.
-- **Commit** : non commité.
+- **Commit** : `e4330db`.
 
 ## 2026-09-23 — Étape M1 : `ml/pipelines.py`
 
@@ -36,7 +36,7 @@
 - **Choix technique** : le pipeline de boosting ne comble pas les numériques avant XGBoost — contrairement à ma propre esquisse dans le plan. XGBoost apprend une direction de coupure dédiée aux valeurs manquantes ; les combler effacerait cette information sans raison, et contredirait l'argument déjà tenu en 7.4 sur la native categorical support. Seul le passage en `category` reste appliqué.
 - **Bug trouvé et corrigé** : `SimpleImputer` lève `TypeError: boolean value of NA is ambiguous` sur une colonne `string` (marqueur `pd.NA`) — incompatibilité connue entre les dtypes nullables de pandas et scikit-learn. Corrigé par une conversion explicite `string` → `object` avec remplacement du marqueur (`pd.NA` → `NaN`), insuffisante avec un simple `.astype(object)` qui conserve `pd.NA` tel quel.
 - **Vérification** : `pytest` (106, +14), `ruff`, `mypy` sans erreur. Tests couvrant : probabilités dans [0, 1] pour les trois familles ; absence d'état (une ligne isolée donne le même résultat que dans le lot) ; un lot de scoring traverse un pipeline ajusté ; une modalité inconnue ne fait pas échouer le linéaire et produit des indicatrices nulles (vérifié explicitement sur les colonnes de sortie de l'encodeur) ; les colonnes à manquants réels de gold (`ecart_sla_h`, `nb_integrations`) ne produisent aucun NaN en sortie.
-- **Commit** : non commité.
+- **Commit** : `a581b0f`.
 
 ## 2026-09-23 — Étape M2 : `ml/evaluation.py`
 
@@ -48,7 +48,7 @@
 - **Bug trouvé et corrigé (sévère)** : `RegleUneVariable(BaseEstimator, ClassifierMixin)` — mauvais ordre d'héritage. scikit-learn 1.9 route `__sklearn_tags__()` par le MRO ; avec `BaseEstimator` en premier, la méthode de `ClassifierMixin` qui déclare `estimator_type = "classifier"` n'était jamais atteinte. Conséquence silencieuse : `is_classifier()` renvoyait `False`, le sélecteur de colonne des scorers (`average_precision`, `roc_auc`) ne réduisait plus `predict_proba` à la colonne positive, et chaque pli échouait en silence (`cross_validate` avale l'erreur et met le score à `NaN` par défaut) — un test mal conçu (`assert_frame_equal` sur deux résultats entièrement `NaN`) l'a d'abord masqué, `NaN == NaN` étant considéré égal par la comparaison. Corrigé par l'ordre `(ClassifierMixin, BaseEstimator)`, conforme à la documentation scikit-learn. Le test correspondant a été refait pour vérifier des chiffres réels, pas seulement leur égalité.
 - **Correctif mineur** : paramètre `save_to_file` de `OfflineEmissionsTracker`, déprécié dans codecarbon 3.3, remplacé par `output_methods=[]`.
 - **Vérification** : `pytest` (114, +8), `ruff`, `mypy` sans erreur. Suivi vérifié activé de bout en bout (run MLflow créé, mesure d'empreinte non nulle, aucun avertissement de dépréciation).
-- **Commit** : non commité.
+- **Commit** : `a581b0f`.
 
 ## 2026-09-23 — Étape M3 : `ml/tuning.py`
 
@@ -57,7 +57,7 @@
 - **Refactorisation de `evaluation.py`** : `_verifier_entrainement_seul` et `_plis` rendus publics (`verifier_entrainement_seul`, `plis`) — réglage et comparaison doivent juger sur exactement le même découpage et les mêmes plis, ce que deux fonctions dupliquées auraient pu laisser diverger en silence. `suivre()` gagne un paramètre `imbrique`, avec repli automatique sur un run de premier niveau si aucun run parent n'est actif (MLflow refuse un run imbriqué hors contexte).
 - **Vérification** : `pytest` (120, +6), `ruff`, `mypy` (22 fichiers) sans erreur. Budget vérifié respecté au nombre d'essais près pour les trois familles ; reproductibilité à graine fixée (mêmes meilleurs paramètres, deux exécutions) ; garde-fou anti-fuite du jeu de test actif ici aussi.
 - **Ce que cette étape ne fait pas** : aucun réglage n'a tourné sur la table gold réelle ni au budget annoncé (20 essais) — seulement sur des extraits réduits, à budget de test (3 essais), pour vérifier la mécanique. Le réglage réel attend l'accord explicite de l'utilisateur, comme convenu.
-- **Commit** : non commité.
+- **Commit** : `a581b0f`.
 
 ## 2026-09-23 — Étape M4 : `ml/training.py`, commande `churn-train`
 
@@ -66,7 +66,7 @@
 - **Réduction de portée assumée** : le module ne couvre que la cible `churn` (classification). La cible secondaire `valeur_vie_client_eur` (régression) suit un protocole différent — métriques (RMSE/MAE/R²), référence (la moyenne), familles candidates — non construit à ce stade. Le plan initial de cette étape promettait `--sortie churn|clv` ; la promesse n'est pas tenue ici, par choix : construire l'infrastructure de régression maintenant, avant que la sous-partie 8.6 ne soit écrite, aurait doublé le travail de cette étape sans utilisateur pour la réviser dans l'intervalle. Le docstring du module l'indique explicitement, pour qu'aucune lecture ultérieure ne suppose la régression déjà couverte.
 - **Vérification** : `pytest` (124, +4, sur un extrait de gold plutôt que la table complète, plis et budget réduits pour la vitesse), `ruff`, `mypy` sans erreur. `churn-train --help` vérifié via la commande installée (`uv sync`).
 - **Ce que cette étape ne fait pas** : aucune comparaison ni aucun réglage n'a tourné sur les 4 000 comptes d'entraînement réels — seulement sur des extraits réduits, en test. La comparaison réelle, prochaine étape, attend l'accord explicite de l'utilisateur.
-- **Commit** : non commité.
+- **Commit** : `a581b0f`.
 
 ## 2026-09-23 — Notebook, 8.1 à 8.4
 
@@ -75,7 +75,7 @@
 - **Conséquence assumée** : 8.3 n'a pas de cellule d'interprétation (« -lecture ») avec des chiffres, puisqu'aucun résultat n'existe encore — conforme à la règle du projet (chiffres calculés par le notebook, jamais recopiés). Elle sera ajoutée à l'exécution.
 - **Fichiers** : `notebooks/churn_saas_certification.ipynb` (5 cellules insérées à la place du squelette vide de la section 8), `tools/generer_sommaire.py` exécuté.
 - **Vérification** : `nbformat.validate` OK (145 cellules) ; sommaire régénéré (15 sections, 46 sous-sections, 61 ancres, aucun orphelin) ; balayage des cellules ajoutées pour tout renvoi numéroté vers 8.5+, la section 9 ou au-delà — aucun trouvé ; `pytest` (124), `ruff`, `mypy` sans erreur (aucun de ces trois n'est affecté par un changement de prose seule, revérifiés par prudence).
-- **Commit** : non commité.
+- **Commit** : `e4330db`.
 
 ## 2026-09-23 — Scission du journal, à la frontière de phase
 
@@ -84,4 +84,4 @@
 - **Alternatives écartées** : renommer sans scinder (le nom seul restait imprécis sur la frontière) ; ne rien changer (le nom aurait continué à induire en erreur un lecteur — ou un jury — qui s'y référerait).
 - **Fichiers** : `reports/journal_normalisation.md` supprimé ; `reports/01_journal_normalisation.md` et `reports/02_journal_modelisation.md` créés, chacun avec une note d'introduction ou de clôture renvoyant à l'autre.
 - **Vérification** : `pytest` (124), `ruff` sans erreur — aucun autre fichier ne référençait l'ancien nom (vérifié par recherche globale avant la scission).
-- **Commit** : non commité.
+- **Commit** : `6aab83e`.
