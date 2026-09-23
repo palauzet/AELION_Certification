@@ -125,7 +125,7 @@
 - **8.5 réécrit** : l'ouverture nomme MLflow et CodeCarbon dès le premier paragraphe et explique en une phrase ce que chacun fait, avant même le code — plutôt qu'une mention tardive et une preuve séparée en fin de section. Les six cellules (`texte`, `code`, `lecture`, `suivi-texte`, `suivi-code`, `suivi-lecture`) sont devenues cinq (`texte`, `code`, `lecture`, `preuve-code`, `preuve-lecture`), la préparation de la preuve n'étant plus une sous-partie à part mais l'annonce faite dès l'ouverture.
 - **Fichiers** : `src/saas_churn/ml/evaluation.py` (classe `Suivi`, `run_id` dans `comparer`), `src/saas_churn/ml/tuning.py` (essais imbriqués mis à jour, `run_id` en attribut Optuna), `tests/test_evaluation.py` (`run_id` vérifié explicitement, plus un test que `run_id` reste `None` suivi désactivé), `notebooks/churn_saas_certification.ipynb`.
 - **Vérification** : `pytest` (126, +1), `ruff`, `mypy` sans erreur ; notebook réexécuté en entier (34 s, 0 erreur) ; `nbformat.validate` OK (151 cellules) ; sommaire régénéré (47 sous-sections, 62 ancres, aucun orphelin) ; concordance vérifiée à l'œil entre le tableau de 8.5 et celui de la preuve, chiffre par chiffre, sur les six colonnes.
-- **Commit** : non commité.
+- **Commit** : `4ea3eae`.
 
 ## 2026-09-23 — Refonte de 8.5 : du constat à la comparaison approfondie
 
@@ -143,3 +143,22 @@
 - **Méthode de rédaction** : chaque cellule de code posée sans résultat (marqueurs `☐LECTURE-...☐`), notebook exécuté en entier une seule fois (6 min 22, 0 erreur), puis les lectures rédigées à partir des sorties réelles et les marqueurs remplacés — aucune réexécution du calcul pour la rédaction. Une relecture chiffre par chiffre a trouvé et corrigé une erreur (un écart-type arrondi à 0,019 au lieu de 0,021) et deux fautes de frappe.
 - **Vérification** : `pytest` (142, +30), `ruff` (notebook compris) et `mypy` sans erreur ; `nbformat.validate` OK (173 cellules) ; sommaire régénéré (47 sous-sections, 62 ancres, aucun orphelin) ; balayage des cellules pour tout renvoi vers 8.6+ ou la section 9 — aucun trouvé ; figures regardées après rendu.
 - **Commit** : `c167d97` (code et tests), `287a80b` (notebook et figures).
+
+## 2026-09-23 — Correctif : rappel à capacité fixée exposé avant sa définition
+
+- **Signalé par l'utilisateur** : en 8.3, le tableau affiche des colonnes `rappel_10/20/30` — un concept que le notebook n'introduit qu'en 8.5.2. Même défaut en 8.5.1.
+- **Cause** : `evaluation.comparer()` utilise désormais `METRIQUES_METIER` (précision moyenne, AUC, rappel à 10/20/30 %) au lieu de l'ancien `METRIQUES` — un effet de bord de la refonte précédente, non anticipé pour les deux affichages antérieurs à 8.5.2.
+- **Correctif** : `mod-8-3-code` et `mod-8-5-1-code` sélectionnent désormais explicitement les colonnes pertinentes à ce point du récit (précision moyenne et son écart-type, AUC et le sien, durée, énergie, identifiant de run) — sans les colonnes de rappel, qui apparaissent pour la première fois en 8.5.4, juste après leur définition en 8.5.2.
+- **Vérification** : notebook réexécuté en entier (6 min 46, 0 erreur) ; tous les chiffres déjà cités dans les lectures de 8.3 à 8.5.9 sont restés identiques bit à bit (déterminisme confirmé) — aucune lecture à corriger. `pytest` (142), `ruff` (notebook compris), `mypy` sans erreur ; sommaire régénéré, aucun orphelin.
+- **Commit** : `83912b8` (notebook réexécuté, colonnes de rappel corrigées).
+
+## 2026-09-23 — Correctif : bruit résiduel réellement supprimé, pas seulement documenté
+
+- **Signalé par l'utilisateur** : les lignes `TqdmWarning` et `[codecarbon INFO/WARNING]` visibles au-dessus du tableau de 8.3, considérées comme une erreur de code non corrigée — pas comme un bruit à documenter et accepter, ce que l'entrée précédente avait fait à tort.
+- **Cause du bruit codecarbon, trouvée cette fois** : `codecarbon/external/logger.py` fixe le niveau de log **à l'import du module**, lu depuis la variable d'environnement `CODECARBON_LOG_LEVEL` (« INFO » par défaut) — avant que le paramètre `log_level` passé au constructeur `OfflineEmissionsTracker(...)` ne puisse s'appliquer. Le paramètre du constructeur arrive donc toujours trop tard pour les deux messages émis tôt dans son propre `__init__`.
+- **Correctif** : `os.environ.setdefault("CODECARBON_LOG_LEVEL", "ERROR")` juste avant le premier `from codecarbon import OfflineEmissionsTracker`, dans `evaluation.suivre()` — agit avant que le module ne lise la variable d'environnement, donc avant que son niveau de log ne se fixe. Vérifié directement : plus aucune ligne `codecarbon` sur stdout/stderr, via la chaîne d'import réelle (`training` → `tuning` → `optuna`).
+- **Cause du bruit tqdm** : `tqdm.auto`, importé indirectement (par `optuna`) à l'intérieur d'un noyau Jupyter, détecte l'absence d'`ipywidgets` et bascule sur un repli avec avertissement — reproductible seulement dans un vrai noyau, pas en `python -c`, ce qui avait retardé le diagnostic.
+- **Correctif** : `ipywidgets>=8.1` ajouté aux dépendances de développement (`uv sync`, 4 paquets) — la correction que l'avertissement suggère lui-même, pas une suppression.
+- **Vérification** : notebook réexécuté en entier (6 min 40, 0 erreur) ; balayage de toutes les cellules de code pour toute trace de `codecarbon` ou `tqdm` dans leurs sorties — aucune trouvée, y compris en 8.3. Tous les chiffres déjà cités restent identiques (déterminisme confirmé, aucune lecture à corriger). `pytest` (142), `ruff` (notebook compris), `mypy` sans erreur ; sommaire régénéré, aucun orphelin.
+- **Leçon retenue** : accepter et documenter un bruit d'exécution sans avoir épuisé les pistes de correction n'est pas la même chose que l'avoir réellement corrigé — la première entrée sur ce sujet avait conclu trop vite.
+- **Commit** : `2c0f5ed` (correctif du bruit), `83912b8` (notebook réexécuté).
