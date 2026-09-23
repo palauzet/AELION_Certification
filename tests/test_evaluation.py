@@ -141,7 +141,23 @@ def test_le_run_trace_porte_le_resultat_pas_seulement_le_cout(
     mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
     runs = mlflow.search_runs(experiment_names=[config.MLFLOW_EXPERIMENT])
     assert len(runs) == 1
+
+    # Le run retrouvé par son run_id, pas par supposition sur « le dernier enregistré ».
+    run_id = resultats.loc["regle", "run_id"]
+    assert run_id == runs.loc[0, "run_id"]
     assert runs.loc[0, "metrics.precision_moyenne"] == pytest.approx(
         resultats.loc["regle", "precision_moyenne"]
     )
     assert runs.loc[0, "params.empreinte_gold"] == manifeste.empreinte_table(gold)
+
+
+def test_run_id_absent_quand_le_suivi_est_desactive(
+    gold: pd.DataFrame, decoupage_entrainement: pd.DataFrame
+) -> None:
+    resultats = evaluation.comparer(
+        gold,
+        {"regle": lambda: evaluation.RegleUneVariable()},
+        decoupage_table=decoupage_entrainement,
+        suivi=False,
+    )
+    assert resultats.loc["regle", "run_id"] is None

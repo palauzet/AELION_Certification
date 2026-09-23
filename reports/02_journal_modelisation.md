@@ -116,3 +116,13 @@
 - **Notebook réexécuté en entier** (38 s puis 34 s après l'insertion de la preuve, 0 erreur) pour que les nouveaux chiffres proviennent réellement du correctif, pas d'une supposition.
 - **Vérification** : `pytest` (125, +1), `ruff`, `mypy` sans erreur ; `nbformat.validate` OK (152 cellules) ; sommaire régénéré (47 sous-sections, 62 ancres, aucun orphelin) ; requête manuelle confirmant que les runs de cette session portent bien la précision moyenne et l'AUC, pas seulement le coût.
 - **Commit** : `0c02d1e` (correctif et test), `89bad0f` (notebook).
+
+## 2026-09-23 — 8.5 repris : run_id explicite, preuve complète, texte consolidé
+
+- **Demandé par l'utilisateur** : reprendre 8.5 pour clarifier l'utilisation de MLflow, et compléter le dernier tableau (variables manquantes).
+- **Constat sur le tableau incomplet** : la cellule de preuve n'affichait que trois métriques (précision moyenne, AUC, durée) sur les six réellement enregistrées — l'écart-type de chacune et l'énergie manquaient. Elle retrouvait aussi les runs par « les cinq plus récents » (tri par date), une correspondance qui tient mais ne se démontre pas.
+- **Correctif de fond** : `evaluation.comparer` porte désormais une colonne `run_id` dans son résultat — `Suivi`, la classe que `suivre()` cède au bloc `with`, expose maintenant `.mesure` (à compléter) et `.run_id` (l'identifiant du run ouvert, `None` si le suivi est inactif). La preuve retrouve les runs par cet identifiant exact (`isin`), plus par coïncidence de date, et affiche les six métriques.
+- **8.5 réécrit** : l'ouverture nomme MLflow et CodeCarbon dès le premier paragraphe et explique en une phrase ce que chacun fait, avant même le code — plutôt qu'une mention tardive et une preuve séparée en fin de section. Les six cellules (`texte`, `code`, `lecture`, `suivi-texte`, `suivi-code`, `suivi-lecture`) sont devenues cinq (`texte`, `code`, `lecture`, `preuve-code`, `preuve-lecture`), la préparation de la preuve n'étant plus une sous-partie à part mais l'annonce faite dès l'ouverture.
+- **Fichiers** : `src/saas_churn/ml/evaluation.py` (classe `Suivi`, `run_id` dans `comparer`), `src/saas_churn/ml/tuning.py` (essais imbriqués mis à jour, `run_id` en attribut Optuna), `tests/test_evaluation.py` (`run_id` vérifié explicitement, plus un test que `run_id` reste `None` suivi désactivé), `notebooks/churn_saas_certification.ipynb`.
+- **Vérification** : `pytest` (126, +1), `ruff`, `mypy` sans erreur ; notebook réexécuté en entier (34 s, 0 erreur) ; `nbformat.validate` OK (151 cellules) ; sommaire régénéré (47 sous-sections, 62 ancres, aucun orphelin) ; concordance vérifiée à l'œil entre le tableau de 8.5 et celui de la preuve, chiffre par chiffre, sur les six colonnes.
+- **Commit** : non commité.

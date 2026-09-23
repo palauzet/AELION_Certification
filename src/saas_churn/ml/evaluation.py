@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import time
 import warnings
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -78,13 +79,28 @@ def verifier_entrainement_seul(table: pd.DataFrame, decoupage_table: pd.DataFram
         )
 
 
+@dataclass
+class Suivi:
+    """Ce qu'un bloc `suivre()` expose à l'appelant.
+
+    `mesure` se complète à l'intérieur du bloc (l'appelant y ajoute ses métriques) ; `suivre()` en
+    ajoute d'autres à la sortie (durée, énergie) puis enregistre le tout dans le run. `run_id`
+    identifie ce run — `None` si le suivi est inactif ou indisponible —, ce qui permet à
+    l'appelant de retrouver exactement ce run plus tard, plutôt que de supposer que « le dernier
+    enregistré » est bien le sien.
+    """
+
+    mesure: dict[str, float] = field(default_factory=dict)
+    run_id: str | None = None
+
+
 @contextmanager
 def suivre(
     nom: str,
     parametres: Mapping[str, object] | None = None,
     actif: bool = True,
     imbrique: bool = False,
-):
+) -> Generator[Suivi]:
     """Enveloppe MLflow (un run) et CodeCarbon (le coût de ce run), en un seul endroit.
 
     Robuste par construction : une base de suivi absente, verrouillée, ou l'outil de mesure
@@ -94,9 +110,9 @@ def suivre(
     `imbrique=True` : run enfant d'un run déjà ouvert (un essai de réglage sous l'étude qui le
     contient) — MLflow refuse un run imbriqué hors d'un run actif, d'où le repli automatique.
     """
-    mesure: dict[str, float] = {}
+    suivi = Suivi()
     if not actif:
-        yield mesure
+        yield suivi
         return
 
     run_mlflow = None
@@ -107,6 +123,7 @@ def suivre(
         mlflow.set_experiment(config.MLFLOW_EXPERIMENT)
         imbrique_effectif = imbrique and mlflow.active_run() is not None
         run_mlflow = mlflow.start_run(run_name=nom, nested=imbrique_effectif)
+        suivi.run_id = run_mlflow.info.run_id
         if parametres:
             mlflow.log_params({cle: str(valeur) for cle, valeur in parametres.items()})
     except Exception as erreur:  # noqa: BLE001 — le suivi ne doit jamais faire échouer le calcul
@@ -130,8 +147,9 @@ def suivre(
 
     debut = time.perf_counter()
     try:
-        yield mesure
+        yield suivi
     finally:
+        mesure = suivi.mesure
         mesure["duree_s"] = time.perf_counter() - debut
         if tracker is not None:
             try:
@@ -183,11 +201,12 @@ def comparer(
     lignes = []
     for nom, fabrique in familles.items():
         parametres = {"famille": nom, "n_plis": n_plis, "empreinte_gold": empreinte}
-        with suivre(nom, parametres, actif=suivi) as mesure:
+        with suivre(nom, parametres, actif=suivi) as suivi_essai:
             resultats = cross_validate(fabrique(), X, y, cv=plis_, scoring=METRIQUES)
-            # Le résultat entre dans `mesure` avant la sortie du bloc : c'est ce dictionnaire que
+            # Dans `suivi_essai.mesure` avant la sortie du bloc : c'est ce dictionnaire que
             # `suivre()` enregistre comme métriques du run. Sans cela, le run ne porterait que le
             # coût (durée, énergie), jamais ce qui a été comparé — la moitié de la preuve.
+            mesure = suivi_essai.mesure
             mesure["precision_moyenne"] = float(resultats["test_precision_moyenne"].mean())
             mesure["precision_moyenne_ecart_type"] = float(
                 resultats["test_precision_moyenne"].std()
@@ -203,6 +222,7 @@ def comparer(
                 "auc_roc_ecart_type": mesure["auc_roc_ecart_type"],
                 "duree_s": mesure.get("duree_s"),
                 "energie_kwh": mesure.get("energie_kwh"),
+                "run_id": suivi_essai.run_id,
             }
         )
     return pd.DataFrame(lignes).set_index("famille")
