@@ -260,6 +260,23 @@ class TestEvaluerResumer:
             via_comparer.sort_index(axis=1), via_resumer.sort_index(axis=1)
         )
 
+    def test_resumer_convertit_l_energie_en_wh(self) -> None:
+        """L'énergie du détail (`evaluer`, en kWh) doit s'afficher en Wh dans le résumé — en kWh
+        arrondie à quatre décimales, elle s'affiche `0.0` (8.5.1, 8.7)."""
+        evalue = pd.DataFrame(
+            {
+                "famille": ["a", "a"],
+                "pli": [0, 1],
+                "score": [0.5, 0.6],
+                "duree_s": [1.0, 1.0],
+                "energie_kwh": [0.00002, 0.00002],
+                "run_id": ["r1", "r1"],
+            }
+        )
+        resume = evaluation.resumer(evalue)
+        assert "energie_kwh" not in resume.columns
+        assert resume.loc["a", "energie_wh"] == pytest.approx(0.00002 * 1000)
+
 
 class TestEcartApparie:
     def test_exemple_calcule_a_la_main(self) -> None:

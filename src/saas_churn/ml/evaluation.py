@@ -338,7 +338,12 @@ def evaluer(
 
 
 def resumer(evalue: pd.DataFrame) -> pd.DataFrame:
-    """Moyenne et écart-type par famille, à partir du détail pli par pli rendu par `evaluer`."""
+    """Moyenne et écart-type par famille, à partir du détail pli par pli rendu par `evaluer`.
+
+    L'énergie est convertie en **Wh** pour l'affichage (`energie_kwh × 1000`) : arrondie à quatre
+    décimales en kWh, elle s'affiche `0.0` dans les tableaux — MLflow garde `energie_kwh`, la seule
+    conversion ici est pour la lecture.
+    """
     colonnes_hors_metriques = ("famille", "pli", "duree_s", "energie_kwh", "run_id")
     metriques = [c for c in evalue.columns if c not in colonnes_hors_metriques]
     agrege = evalue.groupby("famille")[metriques].agg(["mean", "std"])
@@ -346,6 +351,9 @@ def resumer(evalue: pd.DataFrame) -> pd.DataFrame:
         nom if statistique == "mean" else f"{nom}_ecart_type" for nom, statistique in agrege.columns
     ]
     constantes = evalue.groupby("famille")[["duree_s", "energie_kwh", "run_id"]].first()
+    constantes = constantes.assign(energie_wh=constantes["energie_kwh"] * 1000).drop(
+        columns=["energie_kwh"]
+    )
     return pd.concat([agrege, constantes], axis=1)
 
 
