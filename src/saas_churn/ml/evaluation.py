@@ -14,6 +14,7 @@ se comparent pli à pli, pas seulement par leurs moyennes.
 
 from __future__ import annotations
 
+import os
 import time
 import warnings
 from collections.abc import Callable, Generator, Iterable, Mapping
@@ -190,6 +191,12 @@ def suivre(
 
     tracker = None
     try:
+        # codecarbon fixe son niveau de log à l'import du module (`external/logger.py`, lu depuis
+        # la variable d'environnement `CODECARBON_LOG_LEVEL`, "INFO" par défaut) — avant que le
+        # `log_level` passé au constructeur ci-dessous ne s'applique. Deux messages (« offline
+        # tracker init », « Multiple instances... ») s'échappent donc quel que soit ce paramètre,
+        # sauf à fixer la variable d'environnement avant le tout premier import du module.
+        os.environ.setdefault("CODECARBON_LOG_LEVEL", "ERROR")
         from codecarbon import OfflineEmissionsTracker
 
         tracker = OfflineEmissionsTracker(

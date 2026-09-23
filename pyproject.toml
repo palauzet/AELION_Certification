@@ -39,6 +39,7 @@ churn-train   = "saas_churn.ml.training:main"
 dev = [
     "jupyterlab>=4.2",
     "ipykernel>=6.29",
+    "ipywidgets>=8.1",   # barre de progression native pour tqdm (optuna) dans le noyau Jupyter
     "pytest>=8.3",
     "ruff>=0.6",
     "mypy>=1.11",
