@@ -662,3 +662,9 @@ Conclure qu'une variable est un leurre à partir d'une importance individuelle s
 - **Chiffres vérifiés** avant rédaction sur la table produite : 26 variables explicatives dont 8 catégorielles, 42 indicatrices, donc 60 colonnes après encodage disjonctif.
 - **Vérification** : `pytest` (92), `ruff` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; sommaire 56 ancres, aucun orphelin.
 - **Commit** : non commité.
+
+## 2026-09-23 — Commit et publication du schéma de chaîne
+
+- **Action** : commit de l'entrée précédente et publication.
+- **Commit** : `ff05989` — schéma de chaîne en 7.4 et seconde raison d'écarter l'encodage de la couche gold. Poussé sur `origin/main` avec `9eaffba` et `54aac67`, jusque-là locaux.
+- **Vérification avant commit** : `pytest` (92), `ruff`, `mypy` sans erreur.
