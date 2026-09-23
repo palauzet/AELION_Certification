@@ -185,13 +185,22 @@ def comparer(
         parametres = {"famille": nom, "n_plis": n_plis, "empreinte_gold": empreinte}
         with suivre(nom, parametres, actif=suivi) as mesure:
             resultats = cross_validate(fabrique(), X, y, cv=plis_, scoring=METRIQUES)
+            # Le résultat entre dans `mesure` avant la sortie du bloc : c'est ce dictionnaire que
+            # `suivre()` enregistre comme métriques du run. Sans cela, le run ne porterait que le
+            # coût (durée, énergie), jamais ce qui a été comparé — la moitié de la preuve.
+            mesure["precision_moyenne"] = float(resultats["test_precision_moyenne"].mean())
+            mesure["precision_moyenne_ecart_type"] = float(
+                resultats["test_precision_moyenne"].std()
+            )
+            mesure["auc_roc"] = float(resultats["test_auc_roc"].mean())
+            mesure["auc_roc_ecart_type"] = float(resultats["test_auc_roc"].std())
         lignes.append(
             {
                 "famille": nom,
-                "precision_moyenne": resultats["test_precision_moyenne"].mean(),
-                "precision_moyenne_ecart_type": resultats["test_precision_moyenne"].std(),
-                "auc_roc": resultats["test_auc_roc"].mean(),
-                "auc_roc_ecart_type": resultats["test_auc_roc"].std(),
+                "precision_moyenne": mesure["precision_moyenne"],
+                "precision_moyenne_ecart_type": mesure["precision_moyenne_ecart_type"],
+                "auc_roc": mesure["auc_roc"],
+                "auc_roc_ecart_type": mesure["auc_roc_ecart_type"],
                 "duree_s": mesure.get("duree_s"),
                 "energie_kwh": mesure.get("energie_kwh"),
             }

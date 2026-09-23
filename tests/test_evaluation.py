@@ -7,6 +7,7 @@ import pytest
 from sklearn.dummy import DummyClassifier
 
 from saas_churn import config
+from saas_churn.data import manifeste
 from saas_churn.data.decoupage import ENTRAINEMENT, TEST
 from saas_churn.ml import evaluation
 
@@ -121,3 +122,26 @@ def test_predictions_hors_pli_couvre_toute_la_table(
     )
     assert len(probabilites) == len(gold)
     assert ((probabilites >= 0) & (probabilites <= 1)).all()
+
+
+def test_le_run_trace_porte_le_resultat_pas_seulement_le_cout(
+    gold: pd.DataFrame, decoupage_entrainement: pd.DataFrame, monkeypatch, tmp_path
+) -> None:
+    """Un run MLflow doit permettre de reconstituer ce qui a été comparé, pas seulement son coût
+    — régression sur le bug où `mesure` ne portait que la durée et l'énergie."""
+    import mlflow
+
+    monkeypatch.setattr(config, "MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    resultats = evaluation.comparer(
+        gold,
+        {"regle": lambda: evaluation.RegleUneVariable()},
+        decoupage_table=decoupage_entrainement,
+        suivi=True,
+    )
+    mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
+    runs = mlflow.search_runs(experiment_names=[config.MLFLOW_EXPERIMENT])
+    assert len(runs) == 1
+    assert runs.loc[0, "metrics.precision_moyenne"] == pytest.approx(
+        resultats.loc["regle", "precision_moyenne"]
+    )
+    assert runs.loc[0, "params.empreinte_gold"] == manifeste.empreinte_table(gold)

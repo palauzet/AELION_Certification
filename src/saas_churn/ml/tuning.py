@@ -91,6 +91,9 @@ def regler(
         nom_essai = f"{nom_famille}-essai-{trial.number:03d}"
         with evaluation.suivre(nom_essai, parametres, actif=suivi, imbrique=True) as mesure:
             scores = cross_val_score(pipeline, X, y, cv=plis, scoring="average_precision")
+            # Dans `mesure` avant la sortie du bloc : c'est ce que le run enregistre — sans quoi
+            # il ne porterait que le coût de l'essai, jamais son résultat.
+            mesure["precision_moyenne"] = float(scores.mean())
         trial.set_user_attr("duree_s", mesure.get("duree_s"))
         return float(scores.mean())
 
