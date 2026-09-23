@@ -668,3 +668,9 @@ Conclure qu'une variable est un leurre à partir d'une importance individuelle s
 - **Action** : commit de l'entrée précédente et publication.
 - **Commit** : `ff05989` — schéma de chaîne en 7.4 et seconde raison d'écarter l'encodage de la couche gold. Poussé sur `origin/main` avec `9eaffba` et `54aac67`, jusque-là locaux.
 - **Vérification avant commit** : `pytest` (92), `ruff`, `mypy` sans erreur.
+
+---
+
+*Fin de la phase de normalisation (bronze / silver / gold, sections 5 à 7). La suite du projet —*
+*section 8 et au-delà, choix et entraînement des modèles — est consignée dans*
+*[`02_journal_modelisation.md`](02_journal_modelisation.md).*
