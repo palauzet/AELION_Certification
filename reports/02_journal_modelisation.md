@@ -162,3 +162,12 @@
 - **Vérification** : notebook réexécuté en entier (6 min 40, 0 erreur) ; balayage de toutes les cellules de code pour toute trace de `codecarbon` ou `tqdm` dans leurs sorties — aucune trouvée, y compris en 8.3. Tous les chiffres déjà cités restent identiques (déterminisme confirmé, aucune lecture à corriger). `pytest` (142), `ruff` (notebook compris), `mypy` sans erreur ; sommaire régénéré, aucun orphelin.
 - **Leçon retenue** : accepter et documenter un bruit d'exécution sans avoir épuisé les pistes de correction n'est pas la même chose que l'avoir réellement corrigé — la première entrée sur ce sujet avait conclu trop vite.
 - **Commit** : `2c0f5ed` (correctif du bruit), `83912b8` (notebook réexécuté).
+
+## 2026-09-23 — Reformulation de 8.5.6 (courbes)
+
+- **Signalé par l'utilisateur** : le texte de 8.5.6 restait peu explicatif (les trois courbes n'étaient pas présentées une à une) et une phrase ambiguë pouvait laisser croire que 55–56 % des résiliations étaient correctement prédites, plutôt que couvertes en ciblant les 20 % de comptes les plus à risque.
+- **Choix** : cellule d'introduction restructurée en trois puces (une par courbe, ROC / précision-rappel / gain cumulé), avec l'explication du calcul hors pli déplacée en tête. Lecture réécrite : constat explicite qu'aucune famille ne se détache, phrase corrigée (« permettent de couvrir environ 55 à 56 % des résiliations observées »), et la mention du choix du seuil retirée au profit du renvoi à la grille lisibilité/coût déjà posée en 8.2 — cette section ne tranche pas de seuil.
+- **Question complémentaire de l'utilisateur** : pourquoi peut-on affirmer que ce sont les comptes « les plus à risque » ? Réponse : ce n'est pas une lecture ajoutée après coup, c'est la définition même de `rappel_a_capacite` (`evaluation.py`) — les comptes sont triés par probabilité de résiliation prédite décroissante (le score sorti par `predict_proba`, obtenu hors pli via `predictions_hors_pli`), et la capacité contactée est prise dans cet ordre. Précision ajoutée dans la puce « courbe de gain cumulé » pour rendre ce point explicite sans avoir à le justifier à l'oral.
+- **Aucune réexécution** : changement de texte seul, aucune cellule de code ni sortie modifiée — tous les chiffres cités restent ceux déjà produits par l'exécution précédente.
+- **Vérification** : `nbformat.validate` OK (173 cellules) ; sommaire régénéré (15 sections, 47 sous-sections, 62 ancres, aucun orphelin — inchangé) ; `ruff` sans erreur.
+- **Commit** : non commité au moment de la rédaction de cette entrée.
