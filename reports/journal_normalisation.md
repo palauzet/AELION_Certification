@@ -652,3 +652,13 @@ Conclure qu'une variable est un leurre à partir d'une importance individuelle s
 - **Action** : commit des sept entrées précédentes, sans publication.
 - **Commit** : `9eaffba` — partie 7.4 « Transformations laissées au pipeline » (échelle et encodage), renumérotation de 7.5 et 7.6, journal de bord renuméroté, dictionnaire des données complété de la couche gold, levée de l'ambiguïté sur « catégoriel ». Non poussé.
 - **Vérification avant commit** : `pytest` (92), `ruff`, `mypy` sans erreur.
+
+## 2026-09-22 — 7.4 : où atterrissent les transformations
+
+- **Signalé par l'utilisateur** : la couche gold sera-t-elle modifiée selon le modèle cible, puisque l'encodage en dépend ?
+- **Constat** : non, et le notebook ne le disait pas. Il indiquait où ces transformations **ne vont pas** — pas en gold — sans jamais dire ce qu'elles produisent ni où cela atterrit. Deuxième formulation de cette partie à laisser un doute, après celle sur le mot « catégoriel ».
+- **Ajout en ouverture de 7.4** : un schéma de la chaîne — un seul fichier gold de 27 colonnes, deux pipelines qui en dérivent, l'un produisant une matrice de 60 colonnes (18 numériques et 42 indicatrices), l'autre de 26. Les deux matrices sont des **intermédiaires de calcul** : elles naissent à l'ajustement, vivent en mémoire et disparaissent. Ce qui est conservé, c'est le modèle et son pipeline ajusté, sérialisés ensemble — ce qui garantit qu'un lot à scorer subira les mêmes transformations.
+- **Seconde raison explicitée** : l'encodage disjonctif ne dépend pas seulement du modèle, il **s'apprend** — l'encodeur retient la liste des modalités rencontrées à l'ajustement, laquelle fixe le nombre et l'ordre des colonnes. Ajusté sur les 5 000 comptes, il verrait des modalités propres au jeu d'évaluation. Effet marginal ici, référentiel fixe, mais la règle de 7.1 ne souffre pas d'exception.
+- **Chiffres vérifiés** avant rédaction sur la table produite : 26 variables explicatives dont 8 catégorielles, 42 indicatrices, donc 60 colonnes après encodage disjonctif.
+- **Vérification** : `pytest` (92), `ruff` sans erreur ; exécution du notebook 0 erreur, 0 avertissement ; sommaire 56 ancres, aucun orphelin.
+- **Commit** : non commité.
