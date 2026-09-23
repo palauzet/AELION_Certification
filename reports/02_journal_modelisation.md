@@ -85,3 +85,23 @@
 - **Fichiers** : `reports/journal_normalisation.md` supprimé ; `reports/01_journal_normalisation.md` et `reports/02_journal_modelisation.md` créés, chacun avec une note d'introduction ou de clôture renvoyant à l'autre.
 - **Vérification** : `pytest` (124), `ruff` sans erreur — aucun autre fichier ne référençait l'ancien nom (vérifié par recherche globale avant la scission).
 - **Commit** : `6aab83e`.
+
+## 2026-09-23 — Comparaison réelle sur les 4 000 comptes d'entraînement
+
+- **Demande explicite** : « lance la comparaison sur les 4 000 comptes d'entraînement ». Premier entraînement réel du projet, exécuté après accord explicite, conformément à la règle établie.
+- **Action** : ajout de la section 8.5 (texte + code, sans résultat), puis exécution complète du notebook (`jupyter nbconvert --execute --inplace`, 38 s, 0 erreur) pour produire les résultats de 8.3 (deux références) et 8.5 (trois familles) à partir du code déjà posé — aucun chiffre écrit avant de l'avoir vu sortir du notebook. Cellules `mod-8-3-lecture` et `mod-8-5-lecture` rédigées à partir des résultats réels, puis insérées sans nouvelle exécution (markdown seul).
+- **Résultats** (5 plis stratifiés, jeu d'entraînement) :
+
+  | Famille | Précision moyenne | AUC ROC | Durée (s) |
+  | --- | --- | --- | --- |
+  | Référence triviale | 0,280 (= prévalence) | 0,500 | 0,03 |
+  | Règle à une variable (`nb_integrations`) | 0,479 ± 0,009 | 0,758 ± 0,009 | 0,03 |
+  | Régression logistique | 0,772 ± 0,025 | 0,884 ± 0,018 | 0,28 |
+  | Forêt aléatoire | 0,757 ± 0,023 | 0,874 ± 0,018 | 2,21 |
+  | Gradient boosting | 0,742 ± 0,019 | 0,862 ± 0,016 | 0,87 |
+
+  Les trois familles se tiennent à moins d'un écart-type (intervalles de la régression logistique et du boosting qui se recouvrent) — lu comme tel plutôt que forcé en classement, conformément à la grille de lecture posée d'avance dans le plan. La régression logistique se détache sur la lisibilité et le coût (la moins chère des trois, la forêt environ huit fois plus lente sans gain de précision moyenne), pas sur une supériorité statistique établie à ce stade — aucune famille n'a encore reçu de réglage.
+- **Traçabilité vérifiée** : 5 runs MLflow créés (un par famille et référence), tous portant la même empreinte de table gold (`27711016…`) — confirme que les cinq comparaisons ont bien porté sur exactement la même donnée. Base locale (`artifacts/mlflow.db`), non versionnée.
+- **Vérification** : `nbformat.validate` OK (149 cellules) ; sommaire régénéré (47 sous-sections, 62 ancres, aucun orphelin) ; `pytest` (124), `ruff`, `mypy` sans erreur. Bruit résiduel accepté et documenté : deux lignes de journalisation `codecarbon` (INFO/WARNING d'initialisation) s'affichent avant que `log_level="error"` ne prenne effet — ordre interne à la bibliothèque, sans remède simple, sans incidence sur les résultats.
+- **Ce qui reste ouvert** : réglage à budget égal (M3, construit mais pas encore lancé sur les données réelles), seuil de décision, importance des variables, courbes ROC/PR hors pli, ablation des trois variables construites, variante ordinale de `plan`, cible secondaire CLV (8.6), synthèse de section (8.7).
+- **Commit** : `0b7a22b`.
