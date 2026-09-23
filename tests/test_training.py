@@ -76,7 +76,7 @@ def test_comparer_avec_repetitions_garde_la_meme_forme(gold: pd.DataFrame) -> No
     assert set(simple.index) == set(repete.index)
 
 
-# --- Régression, cible secondaire (8.6) --------------------------------------------------------
+# --- Régression, cible secondaire (8.7) --------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

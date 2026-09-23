@@ -190,6 +190,19 @@ class TestRappelACapacite:
         score = np.array([1, 2, 3])
         assert evaluation.rappel_a_capacite(y, score, 0.5) == 0.0
 
+    def test_poids_continu_rend_la_part_de_valeur_captee(self) -> None:
+        """8.7 : `y_true` porte une valeur continue (pas une classe) — la courbe de valeur
+        captée réutilise le même calcul, avec un ex æquo pour vérifier le prorata.
+
+        Total = 100. Capacité à 50 % = 2 comptes. Tri décroissant : score 3 (valeur 40, seul du
+        groupe) puis score 2 (valeurs 30 et 20, ex æquo) puis score 1 (valeur 10). Le premier
+        groupe entre en entier (40) ; il ne reste qu'une place dans la capacité, prise au prorata
+        dans le second groupe (50 × 1/2 = 25). Total capté = 65, soit 65 % de la valeur totale.
+        """
+        y = np.array([10.0, 30.0, 20.0, 40.0])
+        score = np.array([1, 2, 2, 3])
+        assert evaluation.rappel_a_capacite(y, score, 0.5) == pytest.approx(0.65)
+
 
 class TestEvaluerResumer:
     def test_evaluer_rend_une_ligne_par_pli_et_repetition(
@@ -291,7 +304,7 @@ class TestEcartApparie:
             evaluation.ecart_apparie(evalue, "score", "a", "b", n_plis=2)
 
 
-# --- Régression, cible secondaire (8.6) --------------------------------------------------------
+# --- Régression, cible secondaire (8.7) --------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

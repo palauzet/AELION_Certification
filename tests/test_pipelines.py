@@ -135,7 +135,7 @@ def test_plan_ordinal_produit_des_probabilites(X: pd.DataFrame, y: pd.Series) ->
     assert ((probabilites >= 0) & (probabilites <= 1)).all()
 
 
-# --- Régression, cible secondaire (8.6) --------------------------------------------------------
+# --- Régression, cible secondaire (8.7) --------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

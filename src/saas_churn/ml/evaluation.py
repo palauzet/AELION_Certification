@@ -48,6 +48,11 @@ def rappel_a_capacite(y_true: np.ndarray, y_score: np.ndarray, part: float) -> f
     tombe dans la capacité — sans ce traitement, un score constant (la référence triviale)
     dépendrait de l'ordre des lignes plutôt que de rendre exactement `part` : par tirage uniforme
     dans un groupe entièrement ex æquo, l'espérance du rappel est exactement la part contactée.
+
+    `y_true` n'est pas tenu d'être binaire : avec un poids continu et positif (8.7, la valeur vie
+    client), la somme se fait sur ce poids plutôt que sur un compte de positifs, et le résultat
+    devient la part de la **valeur totale** captée plutôt que la part des résiliations — même
+    calcul, même preuve par les ex æquo, une autre grandeur additionnée.
     """
     y_true = np.asarray(y_true)
     y_score = np.asarray(y_score)
@@ -81,7 +86,7 @@ METRIQUES_METIER = {
     "rappel_30": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.30),
 }
 
-# Cible secondaire (8.6) : RMSE et MAE calculées en euros, après retour de l'échelle log portée
+# Cible secondaire (8.7) : RMSE et MAE calculées en euros, après retour de l'échelle log portée
 # par chaque pipeline de régression (`pipelines.FAMILLES_REGRESSION`) — les trois familles et la
 # référence sont donc comparées sur la même échelle, malgré l'entraînement en log pour les trois
 # premières.
@@ -260,7 +265,7 @@ def plis(
     l'appariement de 8.5.5 : le pli 0 de la répétition 2 partage son tirage entre toutes les
     familles comparées dans le même appel.
 
-    `stratifie=False` (8.6) : la cible secondaire est continue, pas une classe — la stratification
+    `stratifie=False` (8.7) : la cible secondaire est continue, pas une classe — la stratification
     n'a pas de sens et `RepeatedStratifiedKFold` échouerait (chaque valeur y formerait sa propre
     « classe » à un seul membre).
     """
@@ -285,7 +290,7 @@ def evaluer(
     `familles` associe un nom à une fabrique (comme `pipelines.FAMILLES`, ou `RegleUneVariable`
     enveloppée) : chaque fabrique est appelée une fois par famille, jamais réutilisée entre elles.
 
-    `metriques` et `stratifie=False` (8.6) : la cible secondaire, continue, se compare avec
+    `metriques` et `stratifie=False` (8.7) : la cible secondaire, continue, se compare avec
     `METRIQUES_REGRESSION` sur des plis non stratifiés — tout le reste du protocole (suivi, coût,
     refus du jeu de test) reste identique à la cible principale.
     """
@@ -437,7 +442,7 @@ def predictions_hors_pli_regression(
     n_plis: int = N_PLIS,
 ) -> pd.Series:
     """Valeur prédite de chaque compte, obtenue par le pli où il n'a pas servi à l'ajustement —
-    homologue de `predictions_hors_pli` pour une cible continue (8.6.3, figure prédit / observé)."""
+    homologue de `predictions_hors_pli` pour une cible continue (8.7, figure prédit / observé)."""
     decoupage_table = (
         decoupage_table if decoupage_table is not None else decoupage.charger_decoupage()
     )

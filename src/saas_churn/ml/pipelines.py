@@ -279,7 +279,7 @@ def pipeline_lineaire_regression() -> TransformedTargetRegressor:
 
     La cible (valeur vie client) est enveloppée en `log1p` / `expm1` : son asymétrie brute (5,6)
     tombe à 0,18 en log — sans cette transformation, l'erreur quadratique serait dominée par une
-    poignée de comptes à très forte valeur, pour les trois familles (8.6).
+    poignée de comptes à très forte valeur, pour les trois familles (8.7).
     """
     categorielle_disjonctive = (
         "categorielle",
@@ -331,7 +331,7 @@ def pipeline_lineaire_regression() -> TransformedTargetRegressor:
 
 
 def pipeline_foret_regression() -> TransformedTargetRegressor:
-    """Même prétraitement que `pipeline_foret`, forêt de régression — cible en `log1p` (8.6),
+    """Même prétraitement que `pipeline_foret`, forêt de régression — cible en `log1p` (8.7),
     comme les deux autres familles de régression, pour une comparaison à métriques comparables."""
     pretraitement = ColumnTransformer(
         transformers=[
@@ -372,7 +372,7 @@ def pipeline_foret_regression() -> TransformedTargetRegressor:
 
 def pipeline_boosting_regression() -> TransformedTargetRegressor:
     """Même prétraitement que `pipeline_boosting`, gradient boosting de régression — cible en
-    `log1p` (8.6), comme les deux autres familles de régression."""
+    `log1p` (8.7), comme les deux autres familles de régression."""
     pretraitement = ColumnTransformer(
         transformers=[
             ("numerique", FunctionTransformer(_vers_flottant), _numeriques_toutes),

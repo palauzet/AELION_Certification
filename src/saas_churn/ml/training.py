@@ -7,7 +7,7 @@ un seul chemin de code sert le notebook et la commande — une divergence entre 
 promesse de reproductibilité rompue.
 
 La cible secondaire `valeur_vie_client_eur` (régression, `comparer_clv`) suit un protocole plus
-court que la cible principale (8.6, sous-partie compacte) : pas de réglage à budget égal, une
+court que la cible principale (8.7, sous-partie compacte) : pas de réglage à budget égal, une
 seule comparaison à réglages par défaut.
 """
 
@@ -31,7 +31,7 @@ REFERENCES = {
     "regle_une_variable": lambda: evaluation.RegleUneVariable(),
 }
 
-# La référence à battre pour la valeur vie client (8.6) : la moyenne du jeu d'entraînement, sans
+# La référence à battre pour la valeur vie client (8.7) : la moyenne du jeu d'entraînement, sans
 # aucune variable explicative — pas enveloppée en log, pour rester la moyenne arithmétique promise.
 REFERENCES_CLV = {
     "moyenne": lambda: DummyRegressor(strategy="mean"),
@@ -70,7 +70,7 @@ def comparer_clv(
     suivi: bool = True,
     gold: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """La référence (moyenne) et les trois familles de régression, réglages par défaut — 8.6,
+    """La référence (moyenne) et les trois familles de régression, réglages par défaut — 8.7,
     sous-partie compacte : pas de réglage à budget égal, une seule validation croisée non
     stratifiée (cible continue)."""
     gold = gold if gold is not None else pd.read_parquet(config.GOLD_CLV)
@@ -117,7 +117,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         choices=["comparaison", "reglage", "comparaison-clv"],
         help="« comparaison » : deux références et trois familles à réglages par défaut ; "
         "« reglage » : budget égal par famille, avant de choisir ; "
-        "« comparaison-clv » : cible secondaire (valeur vie client), sous-partie compacte (8.6)",
+        "« comparaison-clv » : cible secondaire (valeur vie client), sous-partie compacte (8.7)",
     )
     analyseur.add_argument("--n-essais", type=int, default=tuning.N_ESSAIS)
     analyseur.add_argument("--n-plis", type=int, default=evaluation.N_PLIS)

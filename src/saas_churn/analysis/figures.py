@@ -8,6 +8,7 @@ notebook.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import matplotlib as mpl
@@ -29,6 +30,10 @@ GRILLE = "#e1e0d9"
 AXE = "#c3c2b7"
 FOND = "#fcfcfb"
 DIVERGENTE = LinearSegmentedColormap.from_list("bleu_gris_rouge", ["#2a78d6", "#f0efec", "#e34948"])
+# Rampe séquentielle à une seule teinte (skill dataviz, paliers 100 à 700 du bleu de référence) :
+# une matrice de confusion ou une grandeur ordonnée (un ratio de coût croissant, 8.6) ne sont pas
+# des identités catégorielles, mais une magnitude — clair vers foncé, jamais une palette cyclée.
+SEQUENTIELLE = LinearSegmentedColormap.from_list("bleu_sequentiel", ["#cde2fb", "#0d366b"])
 
 # Palette catégorielle à 3 slots (skill dataviz), un par famille comparée en 8.5 — ordre fixe,
 # jamais recalculé. Validée : `node scripts/validate_palette.js "#2a78d6,#eb6834,#1baf7a"` passe
@@ -211,6 +216,8 @@ def tracer_roc_pr(
     etiquette_x: str,
     etiquette_y: str,
     diagonale: bool = False,
+    valeurs: dict[str, float] | None = None,
+    prevalence: float | None = None,
 ) -> Axes:
     """Courbes ROC ou précision-rappel, une par famille (8.5.6).
 
@@ -218,14 +225,22 @@ def tracer_roc_pr(
     `precision_recall_curve`, appelés dans le notebook — ce module ne fait que dessiner). Un nom
     présent dans `FAMILLES_COULEURS` reçoit sa couleur pleine ; sinon, encre atténuée et trait
     pointillé — c'est ainsi que les références se distinguent des familles comparées.
+
+    `valeurs` (8.6) : associe un nom à un chiffre ajouté à la légende — l'AUC pour la ROC, la
+    précision moyenne pour la PR ; ce module ne nomme pas la métrique, le titre du graphique le
+    fait déjà. `prevalence` : horizontale de référence sur la courbe PR — ce qu'un score constant
+    y obtiendrait, l'équivalent de la diagonale sur la ROC.
     """
     for nom, (x, y) in courbes.items():
+        etiquette = f"{nom} ({valeurs[nom]:.3f})" if valeurs and nom in valeurs else nom
         if nom in FAMILLES_COULEURS:
-            ax.plot(x, y, color=FAMILLES_COULEURS[nom], linewidth=1.5, label=nom)
+            ax.plot(x, y, color=FAMILLES_COULEURS[nom], linewidth=1.5, label=etiquette)
         else:
-            ax.plot(x, y, color=ENCRE_ATTENUEE, linewidth=1, linestyle=":", label=nom)
+            ax.plot(x, y, color=ENCRE_ATTENUEE, linewidth=1, linestyle=":", label=etiquette)
     if diagonale:
         ax.plot([0, 1], [0, 1], color=AXE, linewidth=1, linestyle="--")
+    if prevalence is not None:
+        ax.axhline(prevalence, color=AXE, linewidth=1, linestyle="--")
     ax.set_xlabel(etiquette_x)
     ax.set_ylabel(etiquette_y)
     ax.set_xlim(0, 1)
@@ -235,14 +250,31 @@ def tracer_roc_pr(
     return ax
 
 
-def tracer_gain(ax: Axes, courbes: dict[str, pd.DataFrame], titre: str) -> Axes:
+def tracer_gain(
+    ax: Axes,
+    courbes: dict[str, pd.DataFrame],
+    titre: str,
+    etiquette_x: str = "part du portefeuille contactée",
+    etiquette_y: str = "résiliations captées",
+    courbes_reference: dict[str, pd.DataFrame] | None = None,
+) -> Axes:
     """Courbe de gain cumulé : rappel à capacité fixée, sur toute la plage des capacités (8.5.6).
 
     `courbes` associe un nom à la table rendue par `evaluation.courbe_gain` (colonnes `part`,
     `rappel`). La diagonale — rappel = part contactée — est la référence du hasard : c'est
     exactement ce que rendrait un score constant (`rappel_a_capacite`, la référence triviale).
+
+    `courbes_reference` (8.7, courbe de valeur captée) : tracées en `ENCRE_ATTENUEE` pointillé —
+    par exemple l'oracle (`courbe_gain(valeur, valeur)`, le classement parfait). Sans ce repère,
+    une courbe haute pourrait ne refléter que la concentration de la valeur sur quelques comptes,
+    pas la qualité du modèle.
     """
     ax.plot([0, 1], [0, 1], color=AXE, linewidth=1, linestyle="--", label="hasard")
+    for nom, courbe in (courbes_reference or {}).items():
+        ax.plot(
+            courbe["part"], courbe["rappel"], color=ENCRE_ATTENUEE, linewidth=1,
+            linestyle=":", label=nom,
+        )
     for nom, courbe in courbes.items():
         couleur = FAMILLES_COULEURS.get(nom, ENCRE_ATTENUEE)
         style = "-" if nom in FAMILLES_COULEURS else ":"
@@ -257,15 +289,77 @@ def tracer_gain(ax: Axes, courbes: dict[str, pd.DataFrame], titre: str) -> Axes:
         )
     ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
     ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
-    ax.set_xlabel("part du portefeuille contactée")
-    ax.set_ylabel("résiliations captées")
+    ax.set_xlabel(etiquette_x)
+    ax.set_ylabel(etiquette_y)
     ax.legend(loc="lower right", fontsize=7)
     ax.set_title(titre, pad=10)
     return ax
 
 
+def tracer_matrices_confusion(axes: Sequence[Axes], matrices: dict[str, pd.DataFrame]) -> None:
+    """Une matrice de confusion par seuil comparé, sur une échelle de comptage partagée (8.6).
+
+    `matrices` associe un titre (le seuil, ou ce qu'il signifie) à la table 2×2 rendue par
+    `seuil.matrice_confusion`. Rampe séquentielle d'une seule teinte, partagée entre les
+    matrices : une case plus foncée signale un effectif plus grand, comparable d'une matrice à
+    l'autre. Les effectifs sont écrits dans chaque case — la lecture ne dépend jamais de la seule
+    couleur.
+    """
+    vmax = max(matrice.to_numpy().max() for matrice in matrices.values())
+    for ax, (titre, matrice) in zip(axes, matrices.items(), strict=True):
+        valeurs = matrice.to_numpy()
+        ax.imshow(valeurs, cmap=SEQUENTIELLE, vmin=0, vmax=vmax)
+        for i in range(valeurs.shape[0]):
+            for j in range(valeurs.shape[1]):
+                couleur_texte = FOND if valeurs[i, j] > vmax * 0.6 else ENCRE
+                ax.text(
+                    j, i, f"{valeurs[i, j]:,}".replace(",", " "),
+                    ha="center", va="center", color=couleur_texte, fontsize=9,
+                )
+        ax.set_xticks(range(matrice.shape[1]), matrice.columns, rotation=20, ha="right")
+        ax.set_yticks(range(matrice.shape[0]), matrice.index)
+        ax.grid(visible=False)
+        ax.set_title(titre, pad=10, fontsize=10)
+
+
+def tracer_cout_seuil(
+    ax: Axes, couts: dict[float, pd.Series], seuil_capacite: float, titre: str
+) -> Axes:
+    """Coût attendu selon le seuil, une courbe par ratio de coût faux négatif / faux positif (8.6).
+
+    Les ratios forment une grandeur ordonnée (un coût relatif croissant), donc une rampe
+    séquentielle d'une seule teinte, du clair (ratio faible) au foncé (ratio élevé) — jamais une
+    palette catégorielle, qui suggérerait des identités indépendantes plutôt qu'un ordre. `couts`
+    associe un ratio à la table rendue par `seuil.cout_attendu` (index = seuil).
+    """
+    ratios = sorted(couts)
+    for i, ratio in enumerate(ratios):
+        fraction = i / (len(ratios) - 1) if len(ratios) > 1 else 1.0
+        couleur = SEQUENTIELLE(0.25 + 0.75 * fraction)  # évite le pas le plus clair, peu lisible
+        ax.plot(
+            couts[ratio].index, couts[ratio].to_numpy(),
+            color=couleur, linewidth=1.5, label=f"ratio {ratio:g}",
+        )
+    ax.axvline(seuil_capacite, color=ENCRE_ATTENUEE, linewidth=1, linestyle="--")
+    ax.annotate(
+        "seuil de capacité",
+        xy=(seuil_capacite, 1.0),
+        xycoords=("data", "axes fraction"),
+        xytext=(3, 0),
+        textcoords="offset points",
+        va="bottom",
+        fontsize=7,
+        color=ENCRE_ATTENUEE,
+    )
+    ax.set_xlabel("seuil de décision")
+    ax.set_ylabel("coût attendu (unités de coût d'un faux positif)")
+    ax.legend(loc="upper right", fontsize=7)
+    ax.set_title(titre, pad=10)
+    return ax
+
+
 def tracer_predit_observe(ax: Axes, observe: pd.Series, predit: pd.Series, titre: str) -> Axes:
-    """Valeur prédite contre valeur observée, hors pli — la cible secondaire (8.6).
+    """Valeur prédite contre valeur observée, hors pli — la cible secondaire (8.7).
 
     Échelle log-log : la cible est très asymétrique (maximum 2 000 000 €, médiane 11 200 €), une
     échelle linéaire écraserait la masse des petits comptes dans un coin du graphique. La diagonale
