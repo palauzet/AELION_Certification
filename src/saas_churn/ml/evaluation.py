@@ -647,6 +647,29 @@ def ablation(
     return pd.concat([avec, sans])
 
 
+def confronter_au_test(
+    estimation: pd.Series, metriques_test: Mapping[str, float]
+) -> pd.DataFrame:
+    """Confronte, métrique par métrique, la validation croisée au jeu de test (9.9).
+
+    `estimation` est une ligne de `resumer` (moyenne et `<métrique>_ecart_type`). Rend la moyenne
+    et l'écart-type d'un pli, la valeur mesurée sur le test, et l'écart entre les deux exprimé en
+    écarts-types d'un pli : un écart de l'ordre de un est attendu, un écart nettement supérieur
+    se dit et s'examine.
+    """
+    lignes = {}
+    for cle, valeur in metriques_test.items():
+        moyenne = float(estimation[cle])
+        ecart_type = float(estimation[f"{cle}_ecart_type"])
+        lignes[cle] = {
+            "validation_croisee": moyenne,
+            "ecart_type_pli": ecart_type,
+            "test": float(valeur),
+            "ecart_en_ecarts_types": (valeur - moyenne) / ecart_type if ecart_type else np.nan,
+        }
+    return pd.DataFrame(lignes).T
+
+
 def mesurer_sur_test(
     modele_ajuste: BaseEstimator,
     table_test: pd.DataFrame,

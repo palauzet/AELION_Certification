@@ -559,3 +559,17 @@ def test_le_comptage_des_sockets_n_est_demande_qu_une_fois(monkeypatch, tmp_path
     infos = emissions_tracker.count_physical_cpus.cache_info()  # type: ignore[attr-defined]
     assert infos.currsize == 1
     assert infos.hits >= 1
+
+
+def test_confronter_au_test_a_la_main() -> None:
+    """VC 0,80 ± 0,02, test 0,78 : écart de −0,02, soit −1 écart-type ; VC 0,50 ± 0,05, test
+    0,60 : +2 écarts-types."""
+    estimation = pd.Series(
+        {"a": 0.80, "a_ecart_type": 0.02, "b": 0.50, "b_ecart_type": 0.05, "autre": 9.0}
+    )
+    tableau = evaluation.confronter_au_test(estimation, {"a": 0.78, "b": 0.60})
+    assert list(tableau.index) == ["a", "b"]
+    assert tableau.loc["a", "ecart_en_ecarts_types"] == pytest.approx(-1.0)
+    assert tableau.loc["b", "ecart_en_ecarts_types"] == pytest.approx(2.0)
+    assert tableau.loc["a", "validation_croisee"] == pytest.approx(0.80)
+    assert tableau.loc["b", "test"] == pytest.approx(0.60)
