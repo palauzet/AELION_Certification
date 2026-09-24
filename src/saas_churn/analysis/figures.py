@@ -8,7 +8,7 @@ notebook.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 import matplotlib as mpl
@@ -16,6 +16,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 from matplotlib.ticker import PercentFormatter
 
 from saas_churn import config
@@ -379,6 +380,205 @@ def tracer_predit_observe(ax: Axes, observe: pd.Series, predit: pd.Series, titre
     ax.set_yscale("log")
     ax.set_xlabel("valeur observée (€)")
     ax.set_ylabel("valeur prédite (€)")
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+# Forme du marqueur par type de pénalité (9.2) : la forme, pas la couleur, distingue les trois.
+MARQUEURS_PENALITE = {"l2": "o", "l1": "^", "elasticnet": "s"}
+LIBELLES_PENALITE = {"l2": "L2", "l1": "L1", "elasticnet": "elastic-net"}
+
+
+def tracer_essais_reglage(
+    ax: Axes,
+    essais: pd.DataFrame,
+    titre: str,
+    reference: float | None = None,
+    marge: float = 0.02,
+) -> Axes:
+    """Précision moyenne de chaque essai du réglage approfondi selon `C` (9.2).
+
+    `essais` porte les colonnes `C`, `penalite` (`l2`, `l1`, `elasticnet`) et `precision_moyenne`.
+    Une seule teinte ; le type de pénalité est distingué par la **forme** du marqueur. `reference`
+    trace en pointillé la précision moyenne de la configuration déjà retenue, le seuil à dépasser.
+
+    Avec une `reference`, le cadre s'arrête `marge` en dessous : quelques essais aberrants (un `C`
+    si petit que tous les coefficients s'annulent) écraseraient sinon tous les autres. Le nombre
+    d'essais laissés hors cadre est écrit sur la figure.
+    """
+    for penalite, marqueur in MARQUEURS_PENALITE.items():
+        sous_table = essais[essais["penalite"] == penalite]
+        if sous_table.empty:
+            continue
+        ax.scatter(
+            sous_table["C"],
+            sous_table["precision_moyenne"],
+            marker=marqueur,
+            s=36,
+            color=SERIE_UNIQUE,
+            alpha=0.85,
+            label=LIBELLES_PENALITE[penalite],
+        )
+    if reference is not None:
+        ax.axhline(reference, color=ENCRE_ATTENUEE, linewidth=1, linestyle=":")
+        ax.annotate(
+            "configuration actuelle",
+            xy=(1.0, reference),
+            xycoords=("axes fraction", "data"),
+            xytext=(-3, 3),
+            textcoords="offset points",
+            ha="right",
+            fontsize=7,
+            color=ENCRE_ATTENUEE,
+        )
+    if reference is not None:
+        plancher = reference - marge
+        ax.set_ylim(bottom=plancher)
+        caches = int((essais["precision_moyenne"] < plancher).sum())
+        if caches:
+            ax.annotate(
+                f"{caches} essai(s) sous {plancher:.3f}, hors cadre",
+                xy=(0.01, 0.03),
+                xycoords="axes fraction",
+                fontsize=7,
+                color=ENCRE_ATTENUEE,
+            )
+    ax.set_xscale("log")
+    ax.set_xlabel("C (inverse de la force de régularisation)")
+    ax.set_ylabel("précision moyenne (25 plis)")
+    ax.legend(title="pénalité", loc="lower right", fontsize=7, title_fontsize=7)
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+def tracer_courbe_apprentissage(
+    ax: Axes,
+    tailles: Sequence[int],
+    entrainement: tuple[Sequence[float], Sequence[float]],
+    validation: tuple[Sequence[float], Sequence[float]],
+    titre: str,
+) -> Axes:
+    """Score d'entraînement et de validation selon la taille du jeu d'entraînement (9.3).
+
+    Chaque argument `entrainement` et `validation` est un couple `(moyennes, écarts-types)` par
+    taille. L'écart entre les deux courbes mesure le sur-apprentissage ; leur pente en fin de
+    course dit si davantage de comptes aideraient. Entraînement en pointillé orange, validation en
+    trait plein bleu : deux séries, deux teintes du module, et deux styles de trait.
+    """
+    for (moyennes, ecarts), couleur, style, nom in (
+        (entrainement, CHURN, "--", "entraînement"),
+        (validation, NON_CHURN, "-", "validation"),
+    ):
+        moyennes_ = pd.Series(list(moyennes), index=list(tailles))
+        ecarts_ = pd.Series(list(ecarts), index=list(tailles))
+        ax.plot(moyennes_.index, moyennes_, color=couleur, linestyle=style, marker="o",
+                markersize=4, linewidth=1.5, label=nom)
+        ax.fill_between(moyennes_.index, moyennes_ - ecarts_, moyennes_ + ecarts_,
+                        color=couleur, alpha=0.15, linewidth=0)
+    ax.set_xlabel("comptes d'entraînement")
+    ax.set_ylabel("précision moyenne")
+    ax.legend(loc="lower right", fontsize=7)
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+def tracer_coefficients_par_ajustement(
+    ax: Axes, coefficients: pd.DataFrame, colonnes: Sequence[str], titre: str
+) -> Axes:
+    """Coefficient de chaque colonne à chaque ajustement de la validation croisée (9.4).
+
+    `coefficients` : une ligne par ajustement, une colonne par colonne encodée
+    (`explain.coefficients_par_ajustement`). `colonnes` fixe l'ordre, de haut en bas. Un point par
+    ajustement : si les points d'une colonne restent du même côté de zéro, son signe est stable.
+    """
+    ax.axvline(0, color=ENCRE_ATTENUEE, linewidth=1)
+    for position, colonne in enumerate(colonnes):
+        valeurs = coefficients[colonne]
+        ax.scatter(valeurs, [position] * len(valeurs), s=14, color=SERIE_UNIQUE, alpha=0.5,
+                   edgecolors="none")
+    ax.set_yticks(range(len(colonnes)), list(colonnes))
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("coefficient (matrice standardisée)")
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+def tracer_fiabilite(ax: Axes, courbes: dict[str, pd.DataFrame], titre: str) -> Axes:
+    """Courbe de fiabilité : fréquence observée selon la probabilité prédite (9.5).
+
+    `courbes` associe un nom de famille à la table rendue par `evaluation.courbe_fiabilite`
+    (colonnes `probabilite_moyenne`, `frequence_observee`). La diagonale est la calibration
+    parfaite : une probabilité de 0,3 se réalise dans 30 % des cas.
+    """
+    ax.plot([0, 1], [0, 1], color=AXE, linewidth=1, linestyle="--", label="calibration parfaite")
+    for nom, courbe in courbes.items():
+        ax.plot(courbe["probabilite_moyenne"], courbe["frequence_observee"],
+                color=FAMILLES_COULEURS.get(nom, ENCRE_ATTENUEE), marker="o", markersize=4,
+                linewidth=1.5, label=nom)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("probabilité prédite (moyenne du groupe)")
+    ax.set_ylabel("fréquence observée")
+    ax.legend(loc="upper left", fontsize=7)
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+def tracer_importances(
+    ax: Axes, resume: pd.DataFrame, leurres: Collection[str], titre: str
+) -> Axes:
+    """Importance par permutation de chaque variable, avec son intervalle à 95 % (9.6).
+
+    `resume` : le résultat de `explain.resumer_importance` (colonnes `moyenne`, `borne_basse`,
+    `borne_haute`). Les leurres présumés sont distingués par la **forme** — marqueur creux — et
+    non par la seule couleur.
+    """
+    ax.axvline(0, color=ENCRE_ATTENUEE, linewidth=1)
+    for position, (variable, ligne) in enumerate(resume.iterrows()):
+        creux = variable in leurres
+        bas = ligne["moyenne"] - ligne["borne_basse"]
+        haut = ligne["borne_haute"] - ligne["moyenne"]
+        ax.errorbar(
+            ligne["moyenne"], position, xerr=[[bas], [haut]],
+            fmt="o", color=SERIE_UNIQUE, markerfacecolor=FOND if creux else SERIE_UNIQUE,
+            markersize=6, elinewidth=1.2, capsize=2,
+        )
+    ax.set_yticks(range(len(resume)), [str(v) for v in resume.index])
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("perte de précision moyenne si la variable est permutée")
+    ax.legend(
+        handles=[
+            Line2D([], [], marker="o", linestyle="", color=SERIE_UNIQUE, label="variable"),
+            Line2D([], [], marker="o", linestyle="", color=SERIE_UNIQUE, markerfacecolor=FOND,
+                   label="leurre présumé"),
+        ],
+        loc="lower right", fontsize=7,
+    )
+    ax.set_title(titre, pad=10)
+    return ax
+
+
+def tracer_contributions(ax: Axes, contributions: pd.DataFrame, titre: str) -> Axes:
+    """Contributions signées d'un compte à son score, avec la valeur brute de chaque variable (9.7).
+
+    `contributions` : le résultat de `explain.contributions_compte` (index = variable, colonnes
+    `valeur` et `contribution`). Rouge : la variable **augmente** le risque ; bleu : elle le
+    **diminue** — les deux pôles de l'échelle divergente du module, le signe étant aussi porté par
+    le sens de la barre.
+    """
+    positions = range(len(contributions))
+    couleurs = ["#e34948" if c > 0 else "#2a78d6" for c in contributions["contribution"]]
+    ax.barh(list(positions), contributions["contribution"], color=couleurs, height=0.6)
+    ax.axvline(0, color=ENCRE_ATTENUEE, linewidth=1)
+    etiquettes = [
+        f"{variable} = {ligne['valeur']}" for variable, ligne in contributions.iterrows()
+    ]
+    ax.set_yticks(list(positions), etiquettes)
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("contribution au score (log-cotes)")
     ax.set_title(titre, pad=10)
     return ax
 

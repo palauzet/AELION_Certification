@@ -378,3 +378,184 @@ def test_predictions_hors_pli_regression_couvre_toute_la_table(
     )
     assert len(predictions) == len(gold_clv)
     assert set(predictions.index) == set(gold_clv.index)
+
+
+# --- Section 9 : intervalle corrigé, Brier, jeu de test -----------------------------------------
+
+
+class TestIntervalleCorrige:
+    def test_exemple_calcule_a_la_main(self) -> None:
+        from scipy import stats
+
+        valeurs = np.array([0.2, 0.1, 0.3, 0.25])
+        resultat = evaluation.intervalle_corrige(valeurs, n_plis=4)
+        assert resultat["moyenne"] == pytest.approx(0.2125)
+        variance = float(valeurs.var(ddof=1))
+        marge = float(stats.t.ppf(0.975, df=3) * (variance * (1 / 4 + 1 / 3)) ** 0.5)
+        assert resultat["borne_basse"] == pytest.approx(0.2125 - marge)
+        assert resultat["borne_haute"] == pytest.approx(0.2125 + marge)
+
+    def test_departage_est_vrai_quand_zero_sort_de_l_intervalle(self) -> None:
+        net = evaluation.intervalle_corrige(np.array([0.9, 0.91, 0.89, 0.9, 0.92]), n_plis=5)
+        assert net["departage"] is True
+        flou = evaluation.intervalle_corrige(np.array([0.1, -0.1, 0.05, -0.05, 0.0]), n_plis=5)
+        assert flou["departage"] is False
+
+    def test_ecart_apparie_reste_l_intervalle_des_ecarts(self) -> None:
+        evalue = pd.DataFrame(
+            {
+                "famille": ["a"] * 4 + ["b"] * 4,
+                "pli": list(range(4)) * 2,
+                "score": [0.8, 0.7, 0.9, 0.75, 0.6, 0.65, 0.7, 0.68],
+            }
+        )
+        ecart = evaluation.ecart_apparie(evalue, "score", "a", "b", n_plis=4)
+        direct = evaluation.intervalle_corrige(
+            np.array([0.8 - 0.6, 0.7 - 0.65, 0.9 - 0.7, 0.75 - 0.68]), n_plis=4
+        )
+        assert ecart["ecart_moyen"] == pytest.approx(direct["moyenne"])
+        assert ecart["borne_basse"] == pytest.approx(direct["borne_basse"])
+        assert ecart["borne_haute"] == pytest.approx(direct["borne_haute"])
+
+
+def test_brier_d_une_probabilite_constante_a_la_main() -> None:
+    """Prévalence 0,5 prédite partout : (0,5² × 4) / 4 = 0,25, quels que soient les comptes."""
+    X = pd.DataFrame({"x": [0.0, 1.0, 2.0, 3.0]})
+    y = np.array([0, 0, 1, 1])
+    modele = DummyClassifier(strategy="prior").fit(X, y)
+    assert evaluation.BRIER(modele, X, y) == pytest.approx(0.25)
+
+
+@pytest.fixture
+def decoupage_mixte() -> pd.DataFrame:
+    ids = ["E1", "E2", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"]
+    jeux = [ENTRAINEMENT] * 2 + [TEST] * 8
+    return pd.DataFrame({"client_id": pd.array(ids, dtype="string"), "jeu": jeux})
+
+
+class TestJeuDeTest:
+    def test_verifier_test_seul_refuse_un_compte_d_entrainement(
+        self, decoupage_mixte: pd.DataFrame
+    ) -> None:
+        table = pd.DataFrame({"x": [1, 2]}, index=pd.Index(["T1", "E1"], name="client_id"))
+        with pytest.raises(ValueError, match="hors du jeu de test"):
+            evaluation.verifier_test_seul(table, decoupage_mixte)
+
+    def test_verifier_test_seul_accepte_le_test(self, decoupage_mixte: pd.DataFrame) -> None:
+        table = pd.DataFrame({"x": [1, 2]}, index=pd.Index(["T1", "T2"], name="client_id"))
+        evaluation.verifier_test_seul(table, decoupage_mixte)
+
+    def test_mesurer_sur_test_refuse_un_compte_d_entrainement(
+        self, decoupage_mixte: pd.DataFrame
+    ) -> None:
+        from sklearn.linear_model import LogisticRegression
+
+        X = pd.DataFrame({"x": [0.0, 1.0, 2.0, 3.0], "churn": [0, 0, 1, 1]})
+        modele = LogisticRegression().fit(X[["x"]], X["churn"])
+        table = X.set_index(pd.Index(["T1", "T2", "T3", "E1"], name="client_id"))
+        with pytest.raises(ValueError, match="hors du jeu de test"):
+            evaluation.mesurer_sur_test(
+                modele, table, decoupage_table=decoupage_mixte, suivi=False
+            )
+
+    def test_mesurer_sur_test_rend_metriques_et_matrice(
+        self, decoupage_mixte: pd.DataFrame
+    ) -> None:
+        """Huit comptes séparables : les quatre mieux classés (part 0,5) sont les quatre
+        résiliations, donc rappel à 50 % = 1 et aucune erreur dans la matrice de rang."""
+        from sklearn.linear_model import LogisticRegression
+
+        x = np.arange(8, dtype=float)
+        y = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+        table = pd.DataFrame(
+            {"x": x, "churn": y}, index=pd.Index([f"T{i}" for i in range(1, 9)], name="client_id")
+        )
+        modele = LogisticRegression().fit(table[["x"]], table["churn"])
+        resultat = evaluation.mesurer_sur_test(
+            modele, table, decoupage_table=decoupage_mixte, part=0.5, suivi=False
+        )
+        assert resultat["metriques"]["precision_moyenne"] == pytest.approx(1.0)
+        assert resultat["metriques"]["auc_roc"] == pytest.approx(1.0)
+        assert resultat["metriques"]["rappel_50"] == pytest.approx(1.0)
+        matrice = resultat["matrice_rang"]
+        assert matrice.loc["observé : reste", "signalé : oui"] == 0
+        assert matrice.loc["observé : résilie", "signalé : non"] == 0
+
+    def test_mesurer_sur_test_regression_refuse_l_entrainement(
+        self, decoupage_mixte: pd.DataFrame
+    ) -> None:
+        modele = DummyRegressor(strategy="mean").fit(pd.DataFrame({"x": [1.0, 2.0]}), [1.0, 2.0])
+        table = pd.DataFrame(
+            {"x": [1.0, 2.0], config.TARGET_REGRESSION: [1.0, 2.0]},
+            index=pd.Index(["E1", "T1"], name="client_id"),
+        )
+        with pytest.raises(ValueError, match="hors du jeu de test"):
+            evaluation.mesurer_sur_test_regression(
+                modele, table, decoupage_table=decoupage_mixte, suivi=False
+            )
+
+
+def test_courbe_fiabilite_a_la_main() -> None:
+    """Quatre groupes de deux comptes : probabilités 0,1/0,2 ; 0,3/0,4 ; 0,6/0,7 ; 0,8/0,9 et
+    issues 0/0 ; 0/1 ; 1/1 ; 1/1 — moyennes et fréquences se lisent directement."""
+    p = np.array([0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.9])
+    y = np.array([0, 0, 0, 1, 1, 1, 1, 1])
+    courbe = evaluation.courbe_fiabilite(y, p, n_groupes=4)
+    assert courbe["probabilite_moyenne"].tolist() == pytest.approx([0.15, 0.35, 0.65, 0.85])
+    assert courbe["frequence_observee"].tolist() == pytest.approx([0.0, 0.5, 1.0, 1.0])
+    assert courbe["effectif"].tolist() == [2, 2, 2, 2]
+
+
+def test_predicats_de_decision_sur_intervalle_strict() -> None:
+    positif = {"borne_basse": 0.001, "borne_haute": 0.02}
+    negatif = {"borne_basse": -0.02, "borne_haute": -0.001}
+    flou = {"borne_basse": -0.01, "borne_haute": 0.01}
+    assert evaluation.intervalle_entierement_positif(positif) is True
+    assert evaluation.intervalle_entierement_positif(flou) is False
+    assert evaluation.intervalle_entierement_positif(negatif) is False
+    assert evaluation.intervalle_entierement_negatif(negatif) is True
+    assert evaluation.intervalle_entierement_negatif(flou) is False
+
+
+def test_courbe_apprentissage_forme_et_ordre(
+    gold: pd.DataFrame, decoupage_entrainement: pd.DataFrame
+) -> None:
+    courbe = evaluation.courbe_apprentissage(
+        gold,
+        lambda: DummyClassifier(strategy="prior"),
+        decoupage_table=decoupage_entrainement,
+        n_plis=3,
+        parts=(0.5, 1.0),
+    )
+    assert len(courbe) == 2
+    assert courbe.index.is_monotonic_increasing
+    assert {"entrainement_moyenne", "validation_moyenne"} <= set(courbe.columns)
+
+
+def test_fabrique_recalibree_rend_des_probabilites_valides(
+    gold: pd.DataFrame, decoupage_entrainement: pd.DataFrame
+) -> None:
+    from saas_churn.ml import pipelines
+
+    fabrique = evaluation.fabrique_recalibree(pipelines.pipeline_lineaire, plis_internes=3)
+    modele = fabrique()
+    X = gold.drop(columns=[config.TARGET_CLASSIFICATION])
+    modele.fit(X, gold[config.TARGET_CLASSIFICATION])
+    probabilites = modele.predict_proba(X)[:, 1]
+    assert ((probabilites >= 0) & (probabilites <= 1)).all()
+
+
+def test_le_comptage_des_sockets_n_est_demande_qu_une_fois(monkeypatch, tmp_path) -> None:
+    """Le comptage de codecarbon est une constante de la machine : plusieurs suivis successifs ne
+    le redemandent pas (chaque demande est une commande PowerShell sous Windows)."""
+    from codecarbon import emissions_tracker
+
+    monkeypatch.setattr(config, "MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+
+    with evaluation.suivre("essai-1"):
+        pass
+    with evaluation.suivre("essai-2"):
+        pass
+    infos = emissions_tracker.count_physical_cpus.cache_info()  # type: ignore[attr-defined]
+    assert infos.currsize == 1
+    assert infos.hits >= 1

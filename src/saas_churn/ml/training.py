@@ -14,13 +14,15 @@ seule comparaison à réglages par défaut.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pandas as pd
+from sklearn.base import BaseEstimator
 from sklearn.dummy import DummyClassifier, DummyRegressor
 
 from saas_churn import config
+from saas_churn.data import manifeste
 from saas_churn.data.decoupage import ENTRAINEMENT, charger_decoupage, extraire
 from saas_churn.ml import evaluation, pipelines, tuning
 
@@ -85,6 +87,36 @@ def comparer_clv(
         metriques=evaluation.METRIQUES_REGRESSION,
         stratifie=False,
     )
+
+
+def entrainer_final(
+    table: pd.DataFrame,
+    fabrique: Callable[[], BaseEstimator],
+    cible: str = config.TARGET_CLASSIFICATION,
+    decoupage_table: pd.DataFrame | None = None,
+    suivi: bool = True,
+) -> tuple[BaseEstimator, evaluation.Suivi]:
+    """Ajuste le modèle final sur **tous** les comptes d'entraînement — un run suivi (9.8).
+
+    Ce modèle n'est aucun des modèles de la validation croisée, qui n'ont vu chacun que quatre
+    cinquièmes des comptes : ceux-ci ont servi à mesurer et à décider, celui-ci sert à scorer. Le
+    coût de l'ajustement (durée, énergie) est mesuré comme celui de tout autre. Refuse une table
+    contenant un compte du jeu de test. La sérialisation du modèle n'est pas ici.
+    """
+    decoupage_table = decoupage_table if decoupage_table is not None else charger_decoupage()
+    evaluation.verifier_entrainement_seul(table, decoupage_table)
+
+    X = table.drop(columns=[cible])
+    y = table[cible]
+    modele = fabrique()
+    parametres = {
+        "famille": "modele-final",
+        "n_comptes": len(table),
+        "empreinte_gold": manifeste.empreinte_table(table),
+    }
+    with evaluation.suivre("modele-final", parametres, actif=suivi) as suivi_final:
+        modele.fit(X, y)
+    return modele, suivi_final
 
 
 def regler(

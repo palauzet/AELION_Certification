@@ -13,6 +13,8 @@ donc dans l'un des deux groupes sans qu'il faille modifier ce module.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
@@ -110,7 +112,26 @@ def _vers_objet(table: pd.DataFrame) -> pd.DataFrame:
     return table.astype(object).where(table.notna(), np.nan)
 
 
-def pipeline_lineaire(plan_ordinal: bool = False) -> Pipeline:
+def _retirer_colonnes(table: pd.DataFrame, colonnes: Sequence[str]) -> pd.DataFrame:
+    """Retire les colonnes exclues ; une colonne absente (lot à scorer) est ignorée."""
+    return table.drop(columns=[c for c in colonnes if c in table.columns])
+
+
+def _avec_exclusion(pipeline: Pipeline, exclure: Sequence[str]) -> Pipeline:
+    """Ajoute, en tête de pipeline, une étape qui écarte des colonnes brutes.
+
+    L'exclusion vit **dans le pipeline** et non dans la couche gold : les leurres présumés y restent
+    (7.5, la démonstration qu'en demande le cahier des charges suppose de les garder), et un lot à
+    scorer garde exactement les mêmes colonnes brutes que la table d'entraînement. Sans colonne à
+    exclure, le pipeline est rendu tel quel.
+    """
+    if not exclure:
+        return pipeline
+    exclusion = FunctionTransformer(_retirer_colonnes, kw_args={"colonnes": tuple(exclure)})
+    return Pipeline([("exclusion", exclusion), *pipeline.steps])
+
+
+def pipeline_lineaire(plan_ordinal: bool = False, exclure: Sequence[str] = ()) -> Pipeline:
     """Comblement → compression log ciblée → encodage disjonctif → échelle → régression.
 
     Ordre annoncé en 7.4 : l'échelle porte sur la matrice entière, indicatrices comprises, une
@@ -121,6 +142,8 @@ def pipeline_lineaire(plan_ordinal: bool = False) -> Pipeline:
     (`cleaning.REFERENTIELS["plan"]`) plutôt que par le disjonctif — l'hypothèse envisagée en 7.4
     sans être mise en œuvre. Les sept autres catégorielles restent en disjonctif, sans hypothèse
     d'ordre à leur sujet.
+
+    `exclure` (9.6) : colonnes brutes écartées en tête de pipeline (voir `_avec_exclusion`).
     """
     categorielle_disjonctive = (
         "categorielle",
@@ -186,16 +209,19 @@ def pipeline_lineaire(plan_ordinal: bool = False) -> Pipeline:
             )
         )
     pretraitement = ColumnTransformer(transformers=transformateurs)
-    return Pipeline(
-        [
-            ("pretraitement", pretraitement),
-            ("echelle", StandardScaler()),
-            ("modele", LogisticRegression(max_iter=1000, random_state=config.GRAINE)),
-        ]
+    return _avec_exclusion(
+        Pipeline(
+            [
+                ("pretraitement", pretraitement),
+                ("echelle", StandardScaler()),
+                ("modele", LogisticRegression(max_iter=1000, random_state=config.GRAINE)),
+            ]
+        ),
+        exclure,
     )
 
 
-def pipeline_foret() -> Pipeline:
+def pipeline_foret(exclure: Sequence[str] = ()) -> Pipeline:
     """Comblement → encodage disjonctif → forêt aléatoire.
 
     Ni échelle ni compression : un arbre ne découpe que sur des seuils, insensibles à l'ordre de
@@ -229,15 +255,18 @@ def pipeline_foret() -> Pipeline:
             ),
         ]
     )
-    return Pipeline(
-        [
-            ("pretraitement", pretraitement),
-            ("modele", RandomForestClassifier(random_state=config.GRAINE)),
-        ]
+    return _avec_exclusion(
+        Pipeline(
+            [
+                ("pretraitement", pretraitement),
+                ("modele", RandomForestClassifier(random_state=config.GRAINE)),
+            ]
+        ),
+        exclure,
     )
 
 
-def pipeline_boosting() -> Pipeline:
+def pipeline_boosting(exclure: Sequence[str] = ()) -> Pipeline:
     """Comblement des numériques → stockage `category` des catégorielles → gradient boosting.
 
     Aucun encodage disjonctif : XGBoost traite `category` nativement, à la meilleure coupure
@@ -252,22 +281,25 @@ def pipeline_boosting() -> Pipeline:
             ("categorielle", FunctionTransformer(_vers_categorie), _categorielles),
         ]
     ).set_output(transform="pandas")
-    return Pipeline(
-        [
-            ("pretraitement", pretraitement),
-            (
-                "modele",
-                XGBClassifier(
-                    enable_categorical=True,
-                    tree_method="hist",
-                    random_state=config.GRAINE,
+    return _avec_exclusion(
+        Pipeline(
+            [
+                ("pretraitement", pretraitement),
+                (
+                    "modele",
+                    XGBClassifier(
+                        enable_categorical=True,
+                        tree_method="hist",
+                        random_state=config.GRAINE,
+                    ),
                 ),
-            ),
-        ]
+            ]
+        ),
+        exclure,
     )
 
 
-FAMILLES = {
+FAMILLES: dict[str, Callable[..., Pipeline]] = {
     "lineaire": pipeline_lineaire,
     "foret": pipeline_foret,
     "boosting": pipeline_boosting,

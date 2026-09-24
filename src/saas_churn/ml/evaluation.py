@@ -14,6 +14,7 @@ se comparent pli à pli, pas seulement par leurs moyennes.
 
 from __future__ import annotations
 
+import functools
 import os
 import time
 import warnings
@@ -26,16 +27,27 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.metrics import make_scorer, mean_absolute_error, r2_score, root_mean_squared_error
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.metrics import (
+    average_precision_score,
+    brier_score_loss,
+    make_scorer,
+    mean_absolute_error,
+    r2_score,
+    roc_auc_score,
+    root_mean_squared_error,
+)
 from sklearn.model_selection import (
     RepeatedKFold,
     RepeatedStratifiedKFold,
     cross_val_predict,
     cross_validate,
+    learning_curve,
 )
 
 from saas_churn import config
 from saas_churn.data import decoupage, manifeste
+from saas_churn.ml import seuil
 
 N_PLIS = 5
 
@@ -97,6 +109,13 @@ METRIQUES_REGRESSION = {
 }
 
 
+# Score de Brier (9.5) : erreur quadratique moyenne entre la probabilité prédite et l'issue
+# observée. Valeur brute, **plus bas vaut mieux** — à l'inverse des autres métriques métier, d'où
+# un écart apparié « défavorable » lu comme un intervalle entièrement positif.
+BRIER = make_scorer(brier_score_loss, response_method="predict_proba")
+METRIQUES_CALIBRATION = {"brier": BRIER}
+
+
 def courbe_gain(y_true: np.ndarray, y_score: np.ndarray, resolution: int = 101) -> pd.DataFrame:
     """Rappel à capacité fixée sur une grille de parts contactées — la courbe de gain cumulé
     (8.5.6), support de `figures.tracer_gain`. Une seule fonction, réutilisée pour `rappel_10`,
@@ -105,6 +124,23 @@ def courbe_gain(y_true: np.ndarray, y_score: np.ndarray, resolution: int = 101) 
     return pd.DataFrame(
         {"part": parts, "rappel": [rappel_a_capacite(y_true, y_score, p) for p in parts]}
     )
+
+
+def courbe_fiabilite(
+    y_true: np.ndarray, y_proba: np.ndarray, n_groupes: int = 10
+) -> pd.DataFrame:
+    """Probabilité moyenne prédite et fréquence réellement observée, par groupe de comptes (9.5).
+
+    Les comptes sont classés par probabilité puis coupés en `n_groupes` groupes de même effectif
+    (quantiles) : sur un groupe, une probabilité bien calibrée se retrouve dans la fréquence
+    observée. Support de `figures.tracer_fiabilite`.
+    """
+    donnees = pd.DataFrame({"y": np.asarray(y_true), "p": np.asarray(y_proba)})
+    donnees["groupe"] = pd.qcut(donnees["p"], q=n_groupes, labels=False, duplicates="drop")
+    resume = donnees.groupby("groupe").agg(
+        probabilite_moyenne=("p", "mean"), frequence_observee=("y", "mean"), effectif=("y", "size")
+    )
+    return resume.reset_index(drop=True)
 
 
 class RegleUneVariable(ClassifierMixin, BaseEstimator):
@@ -156,6 +192,40 @@ def verifier_entrainement_seul(table: pd.DataFrame, decoupage_table: pd.DataFram
             f"{len(hors)} compte(s) hors du jeu d'entraînement — "
             "le jeu de test n'est pas ouvert à cette étape"
         )
+
+
+def verifier_test_seul(table: pd.DataFrame, decoupage_table: pd.DataFrame) -> None:
+    """Refuse une table qui contiendrait un compte d'entraînement — symétrique de
+    `verifier_entrainement_seul`.
+
+    Le jeu de test ne s'ouvre qu'une fois (9.9) : évaluer sur une table mêlant les deux jeux
+    rendrait la mesure optimiste, et le mélange passerait inaperçu sans ce contrôle.
+    """
+    ids_test = {
+        str(i) for i in decoupage_table.loc[decoupage_table["jeu"] == decoupage.TEST, "client_id"]
+    }
+    presents = {str(i) for i in table.index}
+    hors = presents - ids_test
+    if hors:
+        raise ValueError(
+            f"{len(hors)} compte(s) hors du jeu de test — "
+            "le jeu d'entraînement n'a pas sa place dans une évaluation finale"
+        )
+
+
+def _compter_les_sockets_une_seule_fois() -> None:
+    """Met en cache le comptage des sockets physiques de codecarbon.
+
+    Sous Windows, chaque création de suivi relance une commande PowerShell pour compter les
+    processeurs — une constante de la machine, redemandée à chaque essai (plusieurs centaines par
+    exécution du notebook). Un délai dépassé y est journalisé en erreur dans la sortie. Le
+    résultat ne change pas d'un appel à l'autre : il n'est demandé qu'une fois par session.
+    """
+    from codecarbon import emissions_tracker
+
+    fonction = emissions_tracker.count_physical_cpus
+    if not hasattr(fonction, "cache_info"):
+        emissions_tracker.count_physical_cpus = functools.cache(fonction)
 
 
 @dataclass
@@ -219,6 +289,7 @@ def suivre(
         os.environ.setdefault("CODECARBON_LOG_LEVEL", "ERROR")
         from codecarbon import OfflineEmissionsTracker
 
+        _compter_les_sockets_une_seule_fois()
         tracker = OfflineEmissionsTracker(
             country_iso_code="FRA",
             output_methods=[],
@@ -384,27 +455,19 @@ def comparer(
     )
 
 
-def ecart_apparie(
-    evalue: pd.DataFrame, colonne: str, famille_a: str, famille_b: str, n_plis: int
-) -> dict[str, float | bool]:
-    """Écart moyen apparié entre deux familles, sur les plis partagés d'un même `evaluer`.
+def intervalle_corrige(valeurs: np.ndarray | pd.Series, n_plis: int) -> dict[str, float | bool]:
+    """Moyenne de `valeurs` (une par pli) et intervalle à 95 % avec la correction de Nadeau-Bengio.
 
-    Intervalle à 95 % avec la correction de Nadeau & Bengio pour le recouvrement des jeux
-    d'entraînement entre plis d'une validation croisée répétée : l'erreur type usuelle
-    (variance / n) sous-estime la variabilité réelle, car les plis d'une même répétition
-    partagent une grande partie de leurs données d'entraînement. Le facteur corrigé est
-    `1/n + 1/(n_plis - 1)` — le second terme approxime ce recouvrement par le rapport test/train
-    d'un pli (`1/(n_plis - 1)` pour `n_plis` plis).
+    Les plis d'une validation croisée partagent une grande partie de leurs données
+    d'entraînement : l'erreur type usuelle (variance / n) sous-estime la variabilité réelle. Le
+    facteur corrigé est `1/n + 1/(n_plis - 1)` — le second terme approxime ce recouvrement par le
+    rapport test/train d'un pli (`1/(n_plis - 1)` pour `n_plis` plis). `departage` est vrai si
+    zéro sort de l'intervalle.
     """
-    a = evalue.loc[evalue["famille"] == famille_a].sort_values("pli").set_index("pli")[colonne]
-    b = evalue.loc[evalue["famille"] == famille_b].sort_values("pli").set_index("pli")[colonne]
-    if not a.index.equals(b.index):
-        raise ValueError("les deux familles ne partagent pas les mêmes plis")
-
-    ecarts = (a - b).to_numpy()
-    n = len(ecarts)
-    moyenne = float(ecarts.mean())
-    variance = float(ecarts.var(ddof=1)) if n > 1 else 0.0
+    valeurs = np.asarray(valeurs, dtype=float)
+    n = len(valeurs)
+    moyenne = float(valeurs.mean())
+    variance = float(valeurs.var(ddof=1)) if n > 1 else 0.0
     correction = 1 / n + 1 / (n_plis - 1)
     erreur_type = (variance * correction) ** 0.5
     marge = float(stats.t.ppf(0.975, df=n - 1) * erreur_type) if n > 1 else 0.0
@@ -412,11 +475,106 @@ def ecart_apparie(
     borne_basse = moyenne - marge
     borne_haute = moyenne + marge
     return {
-        "ecart_moyen": moyenne,
+        "moyenne": moyenne,
         "borne_basse": borne_basse,
         "borne_haute": borne_haute,
         "departage": not (borne_basse <= 0 <= borne_haute),
     }
+
+
+def ecart_apparie(
+    evalue: pd.DataFrame, colonne: str, famille_a: str, famille_b: str, n_plis: int
+) -> dict[str, float | bool]:
+    """Écart moyen apparié entre deux familles, sur les plis partagés d'un même `evaluer`.
+
+    Intervalle à 95 % de `intervalle_corrige` (correction de Nadeau et Bengio) sur les écarts
+    pli par pli `famille_a − famille_b`.
+    """
+    a = evalue.loc[evalue["famille"] == famille_a].sort_values("pli").set_index("pli")[colonne]
+    b = evalue.loc[evalue["famille"] == famille_b].sort_values("pli").set_index("pli")[colonne]
+    if not a.index.equals(b.index):
+        raise ValueError("les deux familles ne partagent pas les mêmes plis")
+
+    resultat = intervalle_corrige((a - b).to_numpy(), n_plis)
+    return {
+        "ecart_moyen": resultat["moyenne"],
+        "borne_basse": resultat["borne_basse"],
+        "borne_haute": resultat["borne_haute"],
+        "departage": resultat["departage"],
+    }
+
+
+def fabrique_recalibree(
+    fabrique: Callable[[], BaseEstimator], plis_internes: int = 5
+) -> Callable[[], BaseEstimator]:
+    """Enveloppe une famille dans un recalibrage de Platt (9.5).
+
+    Une régression logistique de la probabilité sur son propre logit (méthode « sigmoïde »), ajustée
+    par validation croisée interne sur la partie d'apprentissage : la calibration se corrige
+    sans jamais toucher au pli tenu à l'écart.
+    """
+
+    def recalibree() -> BaseEstimator:
+        return CalibratedClassifierCV(fabrique(), method="sigmoid", cv=plis_internes)
+
+    return recalibree
+
+
+def intervalle_entierement_positif(ecart: Mapping[str, float | bool]) -> bool:
+    """Vrai si l'intervalle à 95 % d'un écart apparié est strictement au-dessus de zéro.
+
+    Le critère strict des règles de 9 : l'adoption d'un réglage (R0, écart « nouvelle − actuelle »
+    de précision moyenne) et le constat d'une calibration défavorable (R2, écart « régression
+    logistique − boosting » de Brier, où plus bas vaut mieux) se lisent tous deux ainsi.
+    """
+    return bool(ecart["borne_basse"] > 0)
+
+
+def intervalle_entierement_negatif(ecart: Mapping[str, float | bool]) -> bool:
+    """Vrai si l'intervalle à 95 % d'un écart apparié est strictement sous zéro (R3 : perte
+    mesurable quand on retire des variables)."""
+    return bool(ecart["borne_haute"] < 0)
+
+
+def courbe_apprentissage(
+    table: pd.DataFrame,
+    fabrique: Callable[[], BaseEstimator],
+    cible: str = config.TARGET_CLASSIFICATION,
+    decoupage_table: pd.DataFrame | None = None,
+    n_plis: int = N_PLIS,
+    n_repetitions: int = 1,
+    parts: Iterable[float] = (0.2, 0.4, 0.6, 0.8, 1.0),
+) -> pd.DataFrame:
+    """Précision moyenne d'entraînement et de validation selon la taille d'apprentissage (9.3).
+
+    Pour chaque part de la partie d'apprentissage de chaque pli, moyenne et écart-type des scores
+    sur l'ensemble d'apprentissage lui-même et sur le pli tenu à l'écart. La taille maximale est
+    celle d'une partie d'apprentissage entière (`(n_plis − 1) / n_plis` des comptes), pas la table.
+    """
+    decoupage_table = (
+        decoupage_table if decoupage_table is not None else decoupage.charger_decoupage()
+    )
+    verifier_entrainement_seul(table, decoupage_table)
+
+    X = table.drop(columns=[cible])
+    y = table[cible]
+    tailles, entrainement, validation = learning_curve(
+        fabrique(),
+        X,
+        y,
+        cv=plis(n_plis, n_repetitions),
+        scoring="average_precision",
+        train_sizes=list(parts),
+    )
+    return pd.DataFrame(
+        {
+            "taille": tailles,
+            "entrainement_moyenne": entrainement.mean(axis=1),
+            "entrainement_ecart_type": entrainement.std(axis=1),
+            "validation_moyenne": validation.mean(axis=1),
+            "validation_ecart_type": validation.std(axis=1),
+        }
+    ).set_index("taille")
 
 
 def predictions_hors_pli(
@@ -487,3 +645,82 @@ def ablation(
     avec = comparer(table, {"avec": fabrique}, **kwargs)
     sans = comparer(table.drop(columns=colonnes), {"sans": fabrique}, **kwargs)
     return pd.concat([avec, sans])
+
+
+def mesurer_sur_test(
+    modele_ajuste: BaseEstimator,
+    table_test: pd.DataFrame,
+    cible: str = config.TARGET_CLASSIFICATION,
+    decoupage_table: pd.DataFrame | None = None,
+    part: float = 0.20,
+    seuil_probabilite: float | None = None,
+    suivi: bool = True,
+) -> dict[str, Any]:
+    """Évaluation **finale** d'un modèle déjà ajusté sur le jeu de test — un run `evaluation_test`.
+
+    Refuse toute table qui n'est pas exactement du jeu de test. Rend les métriques (précision
+    moyenne, AUC ROC, rappel à capacité fixée `part`), les scores par compte, et la matrice de
+    confusion de la **règle de rang** (contacter les `part` comptes les mieux classés du lot).
+    `seuil_probabilite` (issu de l'entraînement) ajoute les indicateurs de la règle en probabilité.
+    """
+    decoupage_table = (
+        decoupage_table if decoupage_table is not None else decoupage.charger_decoupage()
+    )
+    verifier_test_seul(table_test, decoupage_table)
+
+    X = table_test.drop(columns=[cible])
+    y = table_test[cible].to_numpy()
+    scores = modele_ajuste.predict_proba(X)[:, 1]
+    cle_rappel = f"rappel_{round(part * 100)}"
+
+    metriques = {
+        "precision_moyenne": float(average_precision_score(y, scores)),
+        "auc_roc": float(roc_auc_score(y, scores)),
+        cle_rappel: float(rappel_a_capacite(y, scores, part)),
+    }
+    with suivre("evaluation_test", {"part": part, "n_comptes": len(y)}, actif=suivi) as suivi_test:
+        suivi_test.mesure.update(metriques)
+
+    seuil_rang = seuil.seuil_pour_capacite(scores, part)
+    resultat: dict[str, Any] = {
+        "metriques": metriques,
+        "scores": pd.Series(scores, index=table_test.index, name="score"),
+        "matrice_rang": seuil.matrice_confusion(y, scores, seuil_rang),
+        "indicateurs_rang": seuil.indicateurs_au_seuil(y, scores, seuil_rang),
+        "run_id": suivi_test.run_id,
+    }
+    if seuil_probabilite is not None:
+        resultat["indicateurs_probabilite"] = seuil.indicateurs_au_seuil(
+            y, scores, seuil_probabilite
+        )
+    return resultat
+
+
+def mesurer_sur_test_regression(
+    modele_ajuste: BaseEstimator,
+    table_test: pd.DataFrame,
+    cible: str = config.TARGET_REGRESSION,
+    decoupage_table: pd.DataFrame | None = None,
+    suivi: bool = True,
+) -> dict[str, Any]:
+    """Évaluation finale de la cible secondaire sur le jeu de test : RMSE, MAE et R² en euros."""
+    decoupage_table = (
+        decoupage_table if decoupage_table is not None else decoupage.charger_decoupage()
+    )
+    verifier_test_seul(table_test, decoupage_table)
+
+    X = table_test.drop(columns=[cible])
+    y = table_test[cible].to_numpy()
+    predictions = modele_ajuste.predict(X)
+    metriques = {
+        "rmse": float(root_mean_squared_error(y, predictions)),
+        "mae": float(mean_absolute_error(y, predictions)),
+        "r2": float(r2_score(y, predictions)),
+    }
+    with suivre("evaluation_test_clv", {"n_comptes": len(y)}, actif=suivi) as suivi_test:
+        suivi_test.mesure.update(metriques)
+    return {
+        "metriques": metriques,
+        "predictions": pd.Series(predictions, index=table_test.index, name="prediction"),
+        "run_id": suivi_test.run_id,
+    }

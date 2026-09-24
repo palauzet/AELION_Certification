@@ -135,6 +135,41 @@ def test_plan_ordinal_produit_des_probabilites(X: pd.DataFrame, y: pd.Series) ->
     assert ((probabilites >= 0) & (probabilites <= 1)).all()
 
 
+# --- Exclusion de colonnes dans le pipeline (9.6) ------------------------------------------------
+
+
+@pytest.mark.parametrize("nom", ["lineaire", "foret", "boosting"])
+def test_une_colonne_exclue_ne_change_aucune_prediction(
+    nom: str, X: pd.DataFrame, y: pd.Series
+) -> None:
+    """Permuter une colonne exclue laisse toutes les prédictions inchangées : elle est ignorée."""
+    modele = pipelines.FAMILLES[nom](exclure=("secteur", "pays"))
+    modele.fit(X, y)
+    reference = modele.predict_proba(X)[:, 1]
+
+    permute = X.copy()
+    for colonne in ("secteur", "pays"):
+        permute[colonne] = permute[colonne].sample(frac=1, random_state=0).to_numpy()
+    assert modele.predict_proba(permute)[:, 1] == pytest.approx(reference)
+
+
+@pytest.mark.parametrize("nom", ["lineaire", "foret", "boosting"])
+def test_un_lot_sans_les_colonnes_exclues_traverse_le_pipeline(
+    nom: str, X: pd.DataFrame, y: pd.Series
+) -> None:
+    modele = pipelines.FAMILLES[nom](exclure=("secteur", "pays"))
+    modele.fit(X, y)
+    lot = X.tail(10).drop(columns=["secteur", "pays"])
+    assert modele.predict_proba(lot)[:, 1].shape == (10,)
+
+
+def test_sans_exclusion_le_pipeline_est_inchange() -> None:
+    assert [nom for nom, _ in pipelines.pipeline_lineaire().steps][0] == "pretraitement"
+    assert [nom for nom, _ in pipelines.pipeline_lineaire(exclure=("pays",)).steps][0] == (
+        "exclusion"
+    )
+
+
 # --- Régression, cible secondaire (8.7) --------------------------------------------------------
 
 

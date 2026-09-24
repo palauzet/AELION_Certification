@@ -112,3 +112,28 @@ def test_main_etape_comparaison_clv_ecrit_le_fichier(
     assert code == 0
     lu = pd.read_csv(destination, index_col=0)
     assert len(lu) == 4
+
+
+# --- Modèle final (9.8) --------------------------------------------------------------------------
+
+
+def test_entrainer_final_refuse_un_compte_de_test(gold: pd.DataFrame) -> None:
+    from saas_churn.data.decoupage import TEST, charger_decoupage, extraire
+    from saas_churn.ml import pipelines
+
+    decoupage = charger_decoupage()
+    intrus = extraire(gold, decoupage, TEST)
+    assert len(intrus) > 0
+    with pytest.raises(ValueError, match="jeu de test n'est pas ouvert"):
+        training.entrainer_final(intrus, pipelines.pipeline_lineaire, suivi=False)
+
+
+def test_entrainer_final_ajuste_sur_tous_les_comptes_d_entrainement(gold: pd.DataFrame) -> None:
+    from saas_churn.data.decoupage import ENTRAINEMENT, charger_decoupage, extraire
+    from saas_churn.ml import pipelines
+
+    entrainement = extraire(gold, charger_decoupage(), ENTRAINEMENT)
+    modele, suivi = training.entrainer_final(entrainement, pipelines.pipeline_lineaire, suivi=False)
+    probabilites = modele.predict_proba(entrainement.drop(columns=[config.TARGET_CLASSIFICATION]))
+    assert probabilites.shape[0] == len(entrainement)
+    assert suivi.run_id is None
