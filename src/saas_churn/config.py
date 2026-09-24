@@ -48,6 +48,18 @@ DECOUPAGE = DATA_DIR / "decoupage.csv"
 PART_TEST = 0.2
 GRAINE = 42
 
+# Capacité de contact des responsables de comptes : part du portefeuille contactée chaque mois.
+# Hypothèse de travail (8.6), à valider avec le métier. Le seuil de décision s'en déduit ; le
+# modèle, lui, n'en dépend pas : changer cette valeur ne demande aucun réentraînement.
+PART_CAPACITE = 0.20
+
+# Coût d'un faux négatif, en multiples du coût d'un faux positif (4.2 : il est supérieur à 1, sans
+# chiffre fourni). `None` tant que le métier n'a pas donné de ratio : le notebook n'en invente pas
+# et se contente de sa grille de sensibilité (8.6.3). Renseigné, ce ratio s'ajoute à la grille et
+# fait mesurer ce que coûte le plafond de capacité. Il ne pilote pas le seuil : la capacité, limite
+# dure, reste la règle (8.6.4).
+RATIO_COUT: float | None = None
+
 # API de scoring (esquisse, C6).
 SERVE_HOST = "127.0.0.1"
 SERVE_PORT = 8000

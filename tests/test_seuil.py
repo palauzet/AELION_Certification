@@ -78,3 +78,45 @@ def test_seuil_theorique_valeurs_connues() -> None:
 def test_ratio_implicite_valeurs_connues() -> None:
     assert seuil.ratio_implicite(0.5) == pytest.approx(1.0)
     assert seuil.ratio_implicite(0.25) == pytest.approx(3.0)
+
+
+def test_cout_de_la_capacite_trop_basse_a_la_main() -> None:
+    """Capacité 20 % : seuil 0,72, signalés 0,8 et 0,9 → TP 2, FP 0, FN 2 ; à ratio 2, coût
+    (0 + 2 × 2) / 10 = 0,4. Le minimum est à 0,61 (signalés 0,7 0,8 0,9 : FP 0, FN 1) : coût
+    (0 + 2 × 1) / 10 = 0,2, pour 30 % du portefeuille."""
+    resultat = seuil.cout_de_la_capacite(Y_TRUE, Y_SCORE, part=0.2, ratio=2)
+    assert resultat["seuil_capacite"] == pytest.approx(0.72)
+    assert resultat["part_signalee_capacite"] == pytest.approx(0.2)
+    assert resultat["cout_capacite"] == pytest.approx(0.4)
+    assert resultat["cout_minimal"] == pytest.approx(0.2)
+    assert resultat["seuil_cout_minimal"] == pytest.approx(0.61)
+    assert resultat["part_signalee_cout_minimal"] == pytest.approx(0.3)
+    assert resultat["surcout"] == pytest.approx(0.2)
+    assert resultat["surcout_relatif"] == pytest.approx(0.5)
+
+
+def test_cout_de_la_capacite_trop_haute_a_la_main() -> None:
+    """Capacité 50 % : seuil 0,45, signalés 0,5 0,6 0,7 0,8 0,9 → TP 3, FP 2, FN 1 ; à ratio 2,
+    coût (2 + 2 × 1) / 10 = 0,4, contre 0,2 au minimum : contacter plus que le coût ne le veut
+    coûte aussi."""
+    resultat = seuil.cout_de_la_capacite(Y_TRUE, Y_SCORE, part=0.5, ratio=2)
+    assert resultat["cout_capacite"] == pytest.approx(0.4)
+    assert resultat["cout_minimal"] == pytest.approx(0.2)
+    assert resultat["surcout"] == pytest.approx(0.2)
+
+
+def test_cout_de_la_capacite_jamais_negatif_sur_une_grille_grossiere() -> None:
+    """La grille ne contient que 0,99 (personne n'est signalé : coût 4 × 2 / 10 = 0,8) : le
+    minimum est cherché aussi au seuil de capacité (0,4), qui ne peut donc pas être battu."""
+    resultat = seuil.cout_de_la_capacite(
+        Y_TRUE, Y_SCORE, part=0.2, ratio=2, seuils=np.array([0.99])
+    )
+    assert resultat["cout_capacite"] == pytest.approx(0.4)
+    assert resultat["cout_minimal"] == pytest.approx(0.4)
+    assert resultat["surcout"] == pytest.approx(0.0)
+
+
+def test_le_ratio_de_cout_du_metier_est_absent_ou_positif() -> None:
+    from saas_churn import config
+
+    assert config.RATIO_COUT is None or config.RATIO_COUT > 0

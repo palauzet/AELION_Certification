@@ -103,3 +103,42 @@ def seuil_theorique(ratio: float) -> float:
 def ratio_implicite(seuil: float) -> float:
     """Ratio de coût FN/FP qu'un seuil suppose implicitement — l'inverse de `seuil_theorique`."""
     return (1.0 - seuil) / seuil
+
+
+def cout_de_la_capacite(
+    y_true: np.ndarray,
+    y_score: np.ndarray,
+    part: float,
+    ratio: float,
+    seuils: np.ndarray = GRILLE_SEUILS,
+) -> dict[str, float]:
+    """Ce que coûte le seuil de capacité `part` face au seuil de coût minimal, à un ratio donné.
+
+    Les coûts sont ceux de `cout_attendu` : par compte, en unités de coût d'un faux positif. Le
+    seuil de capacité est ajouté aux candidats du minimum, si bien que le surcoût n'est jamais
+    négatif, même sur une grille grossière. Un surcoût positif se lit dans les deux sens : capacité
+    trop basse (des résiliations manquées coûtent plus que les relances qu'on s'épargne) ou trop
+    haute (l'inverse). Le seuil n'est pas choisi ici : la capacité reste la règle (8.6.4).
+    """
+    y_true = np.asarray(y_true)
+    y_score = np.asarray(y_score)
+    seuil_capacite = seuil_pour_capacite(y_score, part)
+    couts = cout_attendu(y_true, y_score, np.append(seuils, seuil_capacite), ratio)
+    cout_capacite = float(couts.iloc[-1])
+    seuil_minimal = float(couts.idxmin())
+    cout_minimal = float(couts.min())
+    surcout = cout_capacite - cout_minimal
+    return {
+        "seuil_capacite": seuil_capacite,
+        "part_signalee_capacite": indicateurs_au_seuil(y_true, y_score, seuil_capacite)[
+            "part_signalee"
+        ],
+        "cout_capacite": cout_capacite,
+        "seuil_cout_minimal": seuil_minimal,
+        "part_signalee_cout_minimal": indicateurs_au_seuil(y_true, y_score, seuil_minimal)[
+            "part_signalee"
+        ],
+        "cout_minimal": cout_minimal,
+        "surcout": surcout,
+        "surcout_relatif": surcout / cout_capacite if cout_capacite else 0.0,
+    }

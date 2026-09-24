@@ -573,3 +573,15 @@ def test_confronter_au_test_a_la_main() -> None:
     assert tableau.loc["b", "ecart_en_ecarts_types"] == pytest.approx(2.0)
     assert tableau.loc["a", "validation_croisee"] == pytest.approx(0.80)
     assert tableau.loc["b", "test"] == pytest.approx(0.60)
+
+
+def test_cle_rappel_nomme_la_capacite_en_pourcentage() -> None:
+    assert evaluation.cle_rappel(0.20) == "rappel_20"
+    assert evaluation.cle_rappel(0.10) == "rappel_10"
+    assert evaluation.cle_rappel(0.25) == "rappel_25"
+
+
+def test_la_validation_croisee_mesure_le_rappel_a_la_capacite_retenue() -> None:
+    """Sans quoi la confrontation au test (9.9) n'aurait rien en face de `rappel_<part>`."""
+    assert evaluation.cle_rappel(config.PART_CAPACITE) in evaluation.METRIQUES_METIER
+    assert 0 < config.PART_CAPACITE <= 1

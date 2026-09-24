@@ -90,12 +90,25 @@ def rappel_a_capacite(y_true: np.ndarray, y_score: np.ndarray, part: float) -> f
     return captes / total_positifs
 
 
+def cle_rappel(part: float) -> str:
+    """Nom de la métrique « rappel à capacité fixée » pour une part du portefeuille.
+
+    Exemple : 0,2 → `rappel_20`."""
+    return f"rappel_{round(part * 100)}"
+
+
+# Trois capacités de sensibilité, plus celle de l'hypothèse de travail si elle n'en fait pas
+# partie : la validation croisée mesure ainsi toujours le rappel à la capacité retenue
+# (`config.PART_CAPACITE`).
+CAPACITES_COMPAREES = (0.10, 0.20, 0.30)
+
 METRIQUES_METIER = {
     "precision_moyenne": "average_precision",
     "auc_roc": "roc_auc",
-    "rappel_10": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.10),
-    "rappel_20": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.20),
-    "rappel_30": make_scorer(rappel_a_capacite, response_method="predict_proba", part=0.30),
+    **{
+        cle_rappel(part): make_scorer(rappel_a_capacite, response_method="predict_proba", part=part)
+        for part in sorted({*CAPACITES_COMPAREES, config.PART_CAPACITE})
+    },
 }
 
 # Cible secondaire (8.7) : RMSE et MAE calculées en euros, après retour de l'échelle log portée
@@ -675,7 +688,7 @@ def mesurer_sur_test(
     table_test: pd.DataFrame,
     cible: str = config.TARGET_CLASSIFICATION,
     decoupage_table: pd.DataFrame | None = None,
-    part: float = 0.20,
+    part: float = config.PART_CAPACITE,
     seuil_probabilite: float | None = None,
     suivi: bool = True,
 ) -> dict[str, Any]:
@@ -694,12 +707,11 @@ def mesurer_sur_test(
     X = table_test.drop(columns=[cible])
     y = table_test[cible].to_numpy()
     scores = modele_ajuste.predict_proba(X)[:, 1]
-    cle_rappel = f"rappel_{round(part * 100)}"
 
     metriques = {
         "precision_moyenne": float(average_precision_score(y, scores)),
         "auc_roc": float(roc_auc_score(y, scores)),
-        cle_rappel: float(rappel_a_capacite(y, scores, part)),
+        cle_rappel(part): float(rappel_a_capacite(y, scores, part)),
     }
     with suivre("evaluation_test", {"part": part, "n_comptes": len(y)}, actif=suivi) as suivi_test:
         suivi_test.mesure.update(metriques)
