@@ -272,7 +272,7 @@
 - **Notebook** (sept cellules de code : 8.6.2 ×2, 8.6.3, 9.7, 9.8, 9.9 ×2) : `0.20` remplacé par `config.PART_CAPACITE`, libellés de figure et d'affichage calculés depuis la constante. La grille de sensibilité 10 / 20 / 30 % de 8.6.2 inclut toujours la capacité retenue. **Le texte des lectures n'est pas concerné** : il décrit le 20 % et se réécrirait à un autre choix.
 - **Non fait** : pas de réexécution du notebook (les sorties sont inchangées par construction : mêmes valeurs, mêmes libellés) ; sera confirmée à la prochaine exécution complète.
 - **Vérification** : `pytest` 216 tests (deux nouveaux : nom de la métrique de rappel ; capacité retenue présente dans `METRIQUES_METIER`), `ruff` (notebook compris) et `mypy` sans erreur, `nbformat.validate` OK (236 cellules), aucun `0.20` codé en dur restant dans les cellules de la section 8.6 ni de la section 9 hors grille de sensibilité.
-- **Commit** : non commité au moment de la rédaction de cette entrée.
+- **Commit** : `eebf538`.
 
 ## 2026-09-24 — Ratio de coût FN/FP : `config.RATIO_COUT` et le surcoût du plafond de capacité
 
@@ -283,4 +283,11 @@
 - **Lecture rédigée** d'après la sortie, chaque chiffre vérifié contre elle. Au ratio 1 le surcoût est nul ; de 2 à 20 il croît de 0,0445 à 1,9975 unités de coût d'un faux positif par compte (15 % à 78 % du coût attendu au seuil de capacité) ; le seuil de coût minimal signale toujours plus que 20 % : le plafond est trop bas, jamais trop haut.
 - **Erreur découverte et corrigée dans une lecture existante.** La lecture de 8.6.3 affirmait que « pour chaque ratio testé, le minimum de la courbe se situe nettement à gauche du seuil de capacité, jamais à son niveau » (reprise dans l'entrée de 8.6 plus haut, qui n'est pas réécrite). Faux au ratio 1 : le nouveau tableau montre qu'aucun seuil de la grille ne fait mieux que le seuil de capacité, et la courbe est presque plate autour de lui. Phrase corrigée (« dès le ratio 2 … »). Le résultat de fond (ratio implicite 0,79 < 1, capacité et coût en tension dès le ratio 2) est inchangé.
 - **Vérification** : `pytest` 220 tests (quatre nouveaux), `ruff` (notebook compris) et `mypy` sans erreur, `nbformat.validate` OK (239 cellules), aucun marqueur `☐` restant, sommaire régénéré (60 sous-sections, 75 ancres, aucun orphelin).
+- **Commit** : `eebf538`.
+
+## 2026-09-24 — Journal de bord et conclusion : capacité et ratio de coût
+
+- **Action** : deux entrées ajoutées à `jdb-9` du notebook (12 : la capacité comme paramètre du métier ; 13 : le ratio de coût, mesure du coût du plafond sans piloter le seuil, avec la correction de la phrase fausse au ratio 1). Les « points laissés ouverts » de `jdb-9` précisent que capacité et ratio se changent en un endroit et se recalculent sans réentraînement, et que les lectures qui citent les valeurs actuelles seraient à réécrire. En 9.10, la limite sur la capacité renvoie au tableau du surcoût, et le point ouvert correspondant reprend la même précision.
+- **Pas de chiffre nouveau** : ceux de l'entrée 13 (0,0445 à 1,9975 ; 15 % à 78 %) sont vérifiés contre la sortie du tableau de 8.6.3. Aucune réexécution nécessaire (texte seul).
+- **Vérification** : `ruff` (notebook compris), `nbformat.validate` (239 cellules), sommaire sans orphelin.
 - **Commit** : non commité au moment de la rédaction de cette entrée.
