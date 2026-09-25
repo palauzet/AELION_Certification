@@ -347,6 +347,28 @@ def test_une_colonne_de_fin_de_periode_est_interdite(client: TestClient) -> None
     assert client.post("/score", json=corps).status_code == 422
 
 
+def test_un_compte_presque_vide_est_note_les_numeriques_absents_sont_combles(
+    client: TestClient,
+) -> None:
+    """Limite documentée de l'esquisse (10.5) : la chaîne comble les valeurs numériques absentes,
+    comme à l'entraînement (7.2), sans exiger de complétude minimale. Seules les colonnes que la
+    chaîne exige (ici les catégorielles et la date) sont refusées quand elles manquent."""
+    minimal = {
+        "client_id": "CLI-X",
+        "date_souscription": "02/12/2023",
+        "secteur": "Industrie",
+        "pays": "Suisse",
+        "taille_entreprise": "TPE",
+        "plan": "PRO",
+        "anciennete_mois": "14",
+    }
+    corps = {"date_extraction": DATE_EXTRACTION, "compte": minimal}
+    assert client.post("/score", json=corps).status_code == 200
+    sans_plan = {**minimal, "plan": None}
+    reponse = client.post("/score", json={**corps, "compte": sans_plan})
+    assert reponse.status_code == 422 and "plan" in reponse.json()["detail"]
+
+
 def test_la_documentation_openapi_liste_les_champs_du_compte(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()["components"]["schemas"]["Compte"]
     assert "client_id" in schema["properties"]
