@@ -37,6 +37,23 @@ DESTINATIONS = {
 }
 
 
+def construire_depuis_tables(
+    sortie: str, date_extraction: str, clients: pd.DataFrame, plans: pd.DataFrame
+) -> pd.DataFrame:
+    """Couche silver puis table demandée, à partir de tables bronze déjà chargées.
+
+    C'est la chaîne unique : un fichier (`construire`), un lot ou un enregistrement reçu par
+    l'API (10.5) passent par les mêmes fonctions, dans le même ordre.
+    """
+    if sortie not in CONSTRUCTEURS:
+        raise ValueError(f"sortie inconnue : {sortie!r}")
+    silver_clients = cleaning.ajouter_date_extraction(
+        cleaning.construire_silver_clients(clients), date_extraction
+    )
+    silver_plans = cleaning.construire_silver_plans(plans)
+    return CONSTRUCTEURS[sortie](silver_clients, silver_plans)
+
+
 def construire(
     sortie: str,
     date_extraction: str,
@@ -48,13 +65,9 @@ def construire(
     `date_extraction` est un paramètre et non une constante : en exploitation elle est connue à
     l'ingestion, et chaque lot porte la sienne.
     """
-    if sortie not in CONSTRUCTEURS:
-        raise ValueError(f"sortie inconnue : {sortie!r}")
-    silver_clients = cleaning.ajouter_date_extraction(
-        cleaning.construire_silver_clients(charger_clients(chemin_clients)), date_extraction
+    return construire_depuis_tables(
+        sortie, date_extraction, charger_clients(chemin_clients), charger_plans(chemin_plans)
     )
-    silver_plans = cleaning.construire_silver_plans(charger_plans(chemin_plans))
-    return CONSTRUCTEURS[sortie](silver_clients, silver_plans)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:

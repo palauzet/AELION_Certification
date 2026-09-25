@@ -31,6 +31,20 @@ def _charger_csv(chemin: Path) -> pd.DataFrame:
     return df
 
 
+def depuis_enregistrements(enregistrements: list[dict[str, str | None]]) -> pd.DataFrame:
+    """Table bronze construite à partir d'enregistrements au format du CSV source (API, 10.5).
+
+    Rend **exactement** la forme de `charger_clients` : tout en texte, une valeur absente devient
+    la chaîne vide, et `_ligne_source` numérote comme le ferait un fichier (l'en-tête est la ligne
+    1). Un second chemin de préparation, même « simplifié », divergerait en silence : cette
+    fonction ne fait que remettre les enregistrements dans la forme d'un fichier lu, puis la
+    chaîne habituelle prend le relais.
+    """
+    df = pd.DataFrame(enregistrements, dtype=str).fillna("")
+    df.insert(0, COLONNE_LIGNE_SOURCE, df.index + 2)
+    return df
+
+
 def charger_clients(chemin: Path = config.BRONZE_CLIENTS) -> pd.DataFrame:
     """Jeu principal, ou l'échantillon en passant `config.BRONZE_CLIENTS_SAMPLE`."""
     return _charger_csv(chemin)

@@ -31,6 +31,10 @@ REPORTS_DIR = PROJECT_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
 MANIFESTE = REPORTS_DIR / "manifeste_gold.json"  # versionné : prouve quelle table a été produite
 MODELS_DIR = PROJECT_ROOT / "models"
+MODELE_CHURN = MODELS_DIR / "churn.joblib"    # versionnés, avec leur fiche (10.2)
+MODELE_CLV = MODELS_DIR / "clv.joblib"
+FICHE_MODELES = MODELS_DIR / "fiche_modeles.json"
+SCORES_DIR = DATA_DIR / "scores"               # listes mensuelles par compte, non versionnées
 ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
 
 # Tracking MLflow local (backend SQLite, non versionné — cf. .gitignore).

@@ -36,7 +36,7 @@ Dictionnaire de données complet : [`reports/dictionnaire_donnees.md`](reports/d
 │   ├── config.py            # chemins & constantes
 │   ├── data/                # chargement, nettoyage, anti-fuite, features (C3)
 │   ├── ml/                  # entraînement, tuning, explicabilité (C4/C5/C8)
-│   └── serving/              # esquisse d'API de scoring (C6)
+│   └── serving/              # sérialisation, scoring d'un lot, esquisse d'API (C6)
 ├── notebooks/
 │   ├── churn_saas_certification.ipynb   # livrable noté (plan imposé 0→15)
 │   └── bac_a_sable/          # brouillons d'itération (non versionnés)
@@ -82,6 +82,30 @@ Les tables de `data/gold/` ne sont pas versionnées — elles se reconstruisent 
 `reports/manifeste_gold.json` : empreintes des fichiers sources, révision du code, colonnes et
 empreinte de contenu de chaque table. Il ne porte pas d'horodatage, si bien qu'un manifeste
 inchangé signifie des tables inchangées.
+
+### Exploitation : un cycle mensuel
+
+Quatre commandes, dans l'ordre d'un cycle. Le notebook (section 10) montre les preuves ; ce sont
+elles qui font le travail.
+
+```powershell
+# 1. Ajuster et sérialiser les deux modèles finaux (une fois, puis à chaque réentraînement)
+uv run churn-train --etape final        # écrit models/churn.joblib, models/clv.joblib et leur fiche
+
+# 2. Préparer le lot du mois, sans cible
+uv run churn-prepare --sortie scoring --date-extraction 2025-02-15 --clients <lot.csv> --sans-manifeste
+
+# 3. Scorer le lot : la liste des CSM (rang, probabilité, centile, raisons, valeur vie client)
+uv run churn-score --lot data/gold/lot_scoring.parquet --date-extraction 2025-02-15 --part 0.20
+
+# 4. (esquisse) consulter un compte à la demande : http://127.0.0.1:8000/docs
+uv run churn-serve
+```
+
+Les deux modèles et `models/fiche_modeles.json` (versions, SHA-256, révision du code, configuration,
+règle de décision) sont versionnés. Le chargement vérifie l'empreinte et la version de scikit-learn
+avant d'ouvrir le fichier. `--part` est la capacité de contact ; elle se change sans réentraînement.
+Les listes écrites dans `data/scores/` ne sont pas versionnées.
 
 ## Stack
 

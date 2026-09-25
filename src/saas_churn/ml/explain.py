@@ -238,10 +238,43 @@ def contributions_shap(
     valeurs = np.asarray(explicateur.shap_values(matrice))
     base = float(np.ravel(explicateur.expected_value)[0])
 
+    return _par_variable(modele_ajuste, valeurs, X.index), base
+
+
+def _par_variable(
+    modele_ajuste: Pipeline, valeurs: np.ndarray, index: pd.Index
+) -> pd.DataFrame:
+    """Additionne les contributions des colonnes encodées d'une même variable brute."""
     noms, origines = colonnes_encodees(modele_ajuste)
-    detail = pd.DataFrame(valeurs, columns=noms, index=X.index)
-    par_variable = detail.T.groupby(origines, sort=False).sum().T
-    return par_variable, base
+    detail = pd.DataFrame(valeurs, columns=noms, index=index)
+    return detail.T.groupby(origines, sort=False).sum().T
+
+
+def moyenne_transformee(modele_ajuste: Pipeline, X_fond: pd.DataFrame) -> np.ndarray:
+    """Moyenne, par colonne encodée, de la matrice transformée de la population de référence.
+
+    C'est tout ce qu'il faut garder de cette population pour expliquer un compte plus tard (10.4) :
+    un vecteur de moyennes, et aucun compte d'entraînement.
+    """
+    fond = np.asarray(modele_ajuste[:-1].transform(X_fond), dtype=float)
+    return fond.mean(axis=0)
+
+
+def contributions_depuis_reference(
+    modele_ajuste: Pipeline, moyenne: np.ndarray, X: pd.DataFrame
+) -> tuple[pd.DataFrame, float]:
+    """Les mêmes contributions que `contributions_shap`, à partir de la seule moyenne de référence.
+
+    Pour un modèle linéaire, la contribution d'une colonne encodée vaut `coefficient × (valeur −
+    moyenne de la population de référence)`, et la valeur de base est le score de la moyenne : c'est
+    ce que calcule `shap.LinearExplainer` avec un masqueur indépendant, sans les 4 000 comptes.
+    L'égalité est vérifiée par les tests, pas supposée.
+    """
+    matrice = np.asarray(modele_ajuste[:-1].transform(X), dtype=float)
+    modele = modele_ajuste.named_steps["modele"]
+    valeurs = (matrice - moyenne) * modele.coef_.ravel()
+    base = float(modele.decision_function(moyenne.reshape(1, -1))[0])
+    return _par_variable(modele_ajuste, valeurs, X.index), base
 
 
 def ecart_additivite(

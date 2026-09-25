@@ -1,0 +1,109 @@
+{
+  "code": {
+    "modifications_locales": true,
+    "revision": "e3c8602af498fe2b73db891291fcabad3bd040e6"
+  },
+  "modeles": {
+    "churn": {
+      "cible": "churn",
+      "colonnes": [
+        "jour_souscription",
+        "secteur",
+        "pays",
+        "taille_entreprise",
+        "plan",
+        "anciennete_mois",
+        "sieges_souscrits",
+        "utilisateurs_actifs",
+        "taux_adoption_pct",
+        "connexions_30j",
+        "heures_usage_30j",
+        "fonctionnalites_total",
+        "fonctionnalites_utilisees",
+        "nb_integrations",
+        "derniere_connexion_jours",
+        "tickets_support_90j",
+        "delai_reponse_support_h",
+        "csat",
+        "retards_paiement_12m",
+        "revenu_mensuel_recurrent_eur",
+        "couleur_theme_interface",
+        "code_datacenter",
+        "groupe_experimentation",
+        "ecart_sla_h",
+        "ratio_mrr",
+        "part_fonctionnalites"
+      ],
+      "comptes": 4000,
+      "contenu": [
+        "colonnes",
+        "modele",
+        "moyenne_transformee",
+        "quantiles_reference"
+      ],
+      "empreinte_table_entrainement": "27711016bf84b69da0dd25961f5643bf3bc1b65cd50668b82441bb53c27d53dc",
+      "famille": "lineaire",
+      "fichier": "churn.joblib",
+      "hyperparametres": {
+        "C": 0.04154228775990445
+      },
+      "sha256": "09f193df703d0d10e709718d2d34fb3e3c32ac78f51c6439a8e3630e7bd29b27",
+      "variables_exclues": [
+        "pays",
+        "code_datacenter",
+        "couleur_theme_interface",
+        "groupe_experimentation",
+        "jour_souscription"
+      ]
+    },
+    "clv": {
+      "cible": "valeur_vie_client_eur",
+      "colonnes": [
+        "jour_souscription",
+        "secteur",
+        "pays",
+        "taille_entreprise",
+        "plan",
+        "anciennete_mois",
+        "sieges_souscrits",
+        "utilisateurs_actifs",
+        "taux_adoption_pct",
+        "connexions_30j",
+        "heures_usage_30j",
+        "fonctionnalites_total",
+        "fonctionnalites_utilisees",
+        "nb_integrations",
+        "derniere_connexion_jours",
+        "tickets_support_90j",
+        "delai_reponse_support_h",
+        "csat",
+        "retards_paiement_12m",
+        "revenu_mensuel_recurrent_eur",
+        "couleur_theme_interface",
+        "code_datacenter",
+        "groupe_experimentation",
+        "ecart_sla_h",
+        "ratio_mrr",
+        "part_fonctionnalites"
+      ],
+      "comptes": 4000,
+      "contenu": [
+        "colonnes",
+        "modele"
+      ],
+      "empreinte_table_entrainement": "230a04d8574ddcb91bc99ba5bf686e7edba249e4e2833e7a3d1db4a2bb44a714",
+      "famille": "lineaire",
+      "fichier": "clv.joblib",
+      "sha256": "fc7c6a510480bb84b57d83201c192ecc2b58cd913a3e298be9876653bcefa8f9",
+      "transformation_de_la_cible": "log1p, retour en euros à la prédiction"
+    }
+  },
+  "regle_de_decision": "Rang : contacter chaque mois les round(part × n) comptes les mieux classés du lot, ex æquo départagés par client_id. La part est fournie à l'exécution (churn-score --part), par défaut config.PART_CAPACITE ; le modèle n'en dépend pas, la changer ne demande aucun réentraînement.",
+  "versions": {
+    "joblib": "1.5.3",
+    "numpy": "2.4.6",
+    "pandas": "2.3.3",
+    "python": "3.13.14",
+    "scikit-learn": "1.9.0"
+  }
+}

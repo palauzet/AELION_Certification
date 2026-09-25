@@ -196,3 +196,27 @@ def test_ecart_additivite_est_du_bruit_d_arrondi(table: pd.DataFrame, modele_aju
     X = table.drop(columns=["churn"])
     contributions, base = explain.contributions_shap(modele_ajuste, X, X.head(30))
     assert explain.ecart_additivite(modele_ajuste, contributions, base, X.head(30)) < 1e-9
+
+
+def test_contributions_depuis_reference_egalent_shap(table: pd.DataFrame, modele_ajuste) -> None:  # type: ignore[no-untyped-def]
+    """Avec la seule moyenne de la population de référence, on retrouve les contributions SHAP
+    calculées avec toute la population — et la même valeur de base (10.4)."""
+    X = table.drop(columns=["churn"])
+    shap_valeurs, shap_base = explain.contributions_shap(modele_ajuste, X, X.head(60))
+    moyenne = explain.moyenne_transformee(modele_ajuste, X)
+    valeurs, base = explain.contributions_depuis_reference(modele_ajuste, moyenne, X.head(60))
+    assert list(valeurs.columns) == list(shap_valeurs.columns)
+    assert np.abs(valeurs.to_numpy() - shap_valeurs.to_numpy()).max() < 1e-10
+    assert base == pytest.approx(shap_base, abs=1e-10)
+
+
+def test_contributions_depuis_reference_avec_une_colonne_exclue(table: pd.DataFrame) -> None:
+    """L'étape d'exclusion des leurres est traversée : la colonne exclue n'a aucune contribution,
+    et l'égalité avec SHAP tient toujours."""
+    X = table.drop(columns=["churn"])
+    modele = pipelines.pipeline_lineaire(exclure=["x2"]).fit(X, table["churn"])
+    shap_valeurs, _ = explain.contributions_shap(modele, X, X.head(30))
+    moyenne = explain.moyenne_transformee(modele, X)
+    valeurs, _ = explain.contributions_depuis_reference(modele, moyenne, X.head(30))
+    assert "x2" not in valeurs.columns
+    assert np.abs(valeurs.to_numpy() - shap_valeurs.to_numpy()).max() < 1e-10

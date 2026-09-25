@@ -290,4 +290,4 @@
 - **Action** : deux entrées ajoutées à `jdb-9` du notebook (12 : la capacité comme paramètre du métier ; 13 : le ratio de coût, mesure du coût du plafond sans piloter le seuil, avec la correction de la phrase fausse au ratio 1). Les « points laissés ouverts » de `jdb-9` précisent que capacité et ratio se changent en un endroit et se recalculent sans réentraînement, et que les lectures qui citent les valeurs actuelles seraient à réécrire. En 9.10, la limite sur la capacité renvoie au tableau du surcoût, et le point ouvert correspondant reprend la même précision.
 - **Pas de chiffre nouveau** : ceux de l'entrée 13 (0,0445 à 1,9975 ; 15 % à 78 %) sont vérifiés contre la sortie du tableau de 8.6.3. Aucune réexécution nécessaire (texte seul).
 - **Vérification** : `ruff` (notebook compris), `nbformat.validate` (239 cellules), sommaire sans orphelin.
-- **Commit** : non commité au moment de la rédaction de cette entrée.
+- **Commit** : `e3c8602`.

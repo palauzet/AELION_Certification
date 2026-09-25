@@ -16,9 +16,12 @@ data/gold/*
 !data/gold/.gitkeep
 *.parquet
 
-# Modèles sérialisés (régénérables depuis le notebook)
-models/*.joblib
+# Modèles sérialisés : les .joblib et leur fiche sont versionnés (livrable, 10.2) ; pas les .pkl
 models/*.pkl
+
+# Listes de scoring : une sortie par compte, jamais versionnée
+data/scores/*
+!data/scores/.gitkeep
 
 # Artefacts de runs (MLflow / Optuna) — régénérables
 artifacts/*

@@ -25,15 +25,17 @@ dependencies = [
     "codecarbon>=3.0",        # empreinte énergétique des entraînements comparés (C4, 4.6)
     "fastapi>=0.115",         # esquisse d'API de scoring (C6)
     "uvicorn[standard]>=0.30",
+    "joblib>=1.5",            # sérialisation des modèles (C6) ; déclaré, non plus transitif
 ]
 
 [project.scripts]
 churn-prepare = "saas_churn.data.preparation:main"
 churn-train   = "saas_churn.ml.training:main"
+churn-score   = "saas_churn.serving.scoring:main"
+churn-serve   = "saas_churn.serving.app:main"
 
-# À activer quand les modules exposeront un `main()`.
+# À activer quand le module exposera un `main()`.
 # churn-explain = "saas_churn.ml.explain:main"
-# churn-serve   = "saas_churn.serving.app:main"
 
 [dependency-groups]
 dev = [
@@ -43,6 +45,7 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.6",
     "mypy>=1.11",
+    "httpx2>=2.13.1",
 ]
 
 [build-system]
