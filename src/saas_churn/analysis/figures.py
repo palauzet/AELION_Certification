@@ -258,6 +258,7 @@ def tracer_gain(
     etiquette_x: str = "part du portefeuille contactée",
     etiquette_y: str = "résiliations captées",
     courbes_reference: dict[str, pd.DataFrame] | None = None,
+    style_reference: str = ":",
 ) -> Axes:
     """Courbe de gain cumulé : rappel à capacité fixée, sur toute la plage des capacités (8.5.6).
 
@@ -268,13 +269,15 @@ def tracer_gain(
     `courbes_reference` (8.7, courbe de valeur captée) : tracées en `ENCRE_ATTENUEE` pointillé —
     par exemple l'oracle (`courbe_gain(valeur, valeur)`, le classement parfait). Sans ce repère,
     une courbe haute pourrait ne refléter que la concentration de la valeur sur quelques comptes,
-    pas la qualité du modèle.
+    pas la qualité du modèle. `style_reference` en fixe le trait : à changer quand une courbe
+    non tracée en couleur (une règle de comparaison) partage l'axe avec l'oracle (12.3), pour que
+    deux courbes grises ne se distinguent pas par leur seule légende.
     """
     ax.plot([0, 1], [0, 1], color=AXE, linewidth=1, linestyle="--", label="hasard")
     for nom, courbe in (courbes_reference or {}).items():
         ax.plot(
             courbe["part"], courbe["rappel"], color=ENCRE_ATTENUEE, linewidth=1,
-            linestyle=":", label=nom,
+            linestyle=style_reference, label=nom,
         )
     for nom, courbe in courbes.items():
         couleur = FAMILLES_COULEURS.get(nom, ENCRE_ATTENUEE)
@@ -581,6 +584,61 @@ def tracer_contributions(ax: Axes, contributions: pd.DataFrame, titre: str) -> A
     ax.set_xlabel("contribution au score (log-cotes)")
     ax.set_title(titre, pad=10)
     return ax
+
+
+def tracer_ecarts_segments(
+    axes: Sequence[Axes],
+    tables: dict[str, pd.DataFrame],
+    tests: pd.DataFrame,
+    rappel_global: float,
+) -> None:
+    """Rappel par modalité, un axe par variable : la mesure de l'égalité des chances (12.5).
+
+    `tables` associe une variable au résultat de `impacts.ecarts_par_segment` ; `tests` est celui de
+    `impacts.tester_ecarts_de_rappel` (index `variable`, `modalite`, colonne `etabli`). Un point par
+    modalité, avec son intervalle de Wilson à 95 % et, en étiquette, le nombre de résiliations sur
+    lequel il repose. Le **marqueur** porte le verdict, non la couleur : plein, l'écart au rappel
+    hors de la modalité est établi (Holm, 5 %) ; creux, il ne l'est pas. Une seule teinte.
+    """
+    for ax, (variable, table) in zip(axes, tables.items(), strict=True):
+        positions = list(range(len(table)))
+        ax.axvline(rappel_global, color=ENCRE_ATTENUEE, linewidth=1, linestyle="--")
+        for position, (modalite, ligne) in zip(positions, table.iterrows(), strict=True):
+            if pd.isna(ligne["rappel"]):
+                continue
+            etabli = bool(tests.loc[(variable, modalite), "etabli"])
+            ax.errorbar(
+                ligne["rappel"],
+                position,
+                xerr=[
+                    [ligne["rappel"] - ligne["rappel_ic_bas"]],
+                    [ligne["rappel_ic_haut"] - ligne["rappel"]],
+                ],
+                fmt="o",
+                color=SERIE_UNIQUE,
+                markerfacecolor=SERIE_UNIQUE if etabli else FOND,
+                markersize=6,
+                elinewidth=1.5,
+                capsize=3,
+            )
+        ax.set_yticks(
+            positions, [f"{modalite} (n={int(n)})" for modalite, n in table["resiliations"].items()]
+        )
+        ax.invert_yaxis()
+        ax.set_xlim(0, 1)
+        ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        ax.grid(axis="y", visible=False)
+        ax.set_xlabel("rappel (part des résiliations signalées)")
+        ax.set_title(variable, pad=8)
+    legende = [
+        Line2D([], [], color=ENCRE_ATTENUEE, linestyle="--", label="rappel global"),
+        Line2D([], [], color=SERIE_UNIQUE, marker="o", linestyle="", label="écart établi"),
+        Line2D(
+            [], [], color=SERIE_UNIQUE, marker="o", markerfacecolor=FOND, linestyle="",
+            label="écart non établi",
+        ),
+    ]
+    axes[0].legend(handles=legende, loc="lower left", fontsize=7)
 
 
 def enregistrer_figure(fig: Figure, nom: str) -> Path:
