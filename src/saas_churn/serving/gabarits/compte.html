@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titre %}Compte {{ compte.client_id }}{% endblock %}
+{% block contenu %}
+<p><a href="/liste">← liste du {{ date }}</a></p>
+<h1>Compte {{ compte.client_id }}</h1>
+<p class="meta">Rang {{ compte.rang }} sur {{ n_comptes }} ·
+{% if compte.a_contacter %}signalé à contacter par la liste du mois{% else %}non signalé par la liste du mois{% endif %}
+· modèle {{ compte.version_modele }}</p>
+<table>
+  <tbody>
+    <tr><th>Probabilité de résiliation</th><td class="num">{{ compte.probabilite | pourcentage }}</td></tr>
+    <tr><th>Centile de référence</th><td class="num">{{ compte.centile_reference | decimal }}</td></tr>
+    <tr><th>Valeur vie client estimée (information)</th><td class="num">{{ compte.valeur_vie_client_estimee | euros }}</td></tr>
+  </tbody>
+</table>
+<h2>Ce qui pèse sur le score</h2>
+{% if barres %}
+<p class="meta">Contribution de chaque variable au score, en log-cotes, par rapport au compte moyen
+de la population de référence. Rouge et « ↑ » : la variable augmente le risque ; bleu et « ↓ » : elle le
+diminue.</p>
+{% for b in barres %}
+<div class="ligne">
+  <span>{{ b.variable }} = {{ b.valeur }}</span>
+  <span class="piste"><span class="barre {{ 'hausse' if b.hausse else 'baisse' }}" style="width: {{ '%.1f' | format(b.largeur) }}%"></span></span>
+  <span class="val">{{ '%+.2f' | format(b.contribution) | replace('.', ',') }}</span>
+  <span class="effet">{{ '↑ augmente' if b.hausse else '↓ diminue' }}</span>
+</div>
+{% endfor %}
+<p class="meta">Valeur de base (compte moyen) {{ '%.2f' | format(base) | replace('.', ',') }} + somme des
+contributions {{ '%+.2f' | format(somme) | replace('.', ',') }} = score {{ '%.2f' | format(base + somme) | replace('.', ',') }} (log-cotes).</p>
+{% elif not coherent %}
+<p>Cette liste a été produite par le modèle {{ compte.version_modele }}, alors que le service utilise le
+modèle {{ version_courante }} : les contributions ne sont pas recalculées, pour ne pas mêler deux
+versions.</p>
+{% else %}
+<p>Le lot préparé de cette liste n'est pas disponible : les contributions ne peuvent pas être recalculées.</p>
+{% endif %}
+<h2>Les trois raisons de la liste</h2>
+<ul>
+  {% for r in (compte.raison_1, compte.raison_2, compte.raison_3) if r %}<li>{{ r }}</li>{% endfor %}
+</ul>
+{% endblock %}

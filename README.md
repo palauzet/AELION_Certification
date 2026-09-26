@@ -36,7 +36,7 @@ Dictionnaire de données complet : [`reports/dictionnaire_donnees.md`](reports/d
 │   ├── config.py            # chemins & constantes
 │   ├── data/                # chargement, nettoyage, anti-fuite, features (C3)
 │   ├── ml/                  # entraînement, tuning, explicabilité (C4/C5/C8)
-│   └── serving/              # sérialisation, scoring d'un lot, esquisse d'API (C6)
+│   └── serving/              # sérialisation, scoring d'un lot, cycle mensuel, API et pages (C6, C7)
 ├── notebooks/
 │   ├── churn_saas_certification.ipynb   # livrable noté (plan imposé 0→15)
 │   └── bac_a_sable/          # brouillons d'itération (non versionnés)
@@ -107,6 +107,44 @@ règle de décision) sont versionnés. Le chargement vérifie l'empreinte et la 
 avant d'ouvrir le fichier. `--part` est la capacité de contact ; elle se change sans réentraînement.
 Les listes écrites dans `data/scores/` ne sont pas versionnées.
 
+### Déploiement Docker
+
+Architecture cible (section 11) : un hôte unique, sans redondance, exécutable en Docker. Une image
+applicative (code, modèles, fiche, catalogue des plans) sert cinq usages ; Prometheus et Grafana
+supervisent.
+
+```powershell
+Copy-Item .env.example .env        # puis choisir GRAFANA_ADMIN_PASSWORD dans .env (jamais versionné)
+docker compose build               # construit l'image applicative
+docker compose up -d               # api, planificateur, pushgateway, prometheus, grafana
+```
+
+| Service | Rôle | Adresse (sur `127.0.0.1` de l'hôte uniquement) |
+| --- | --- | --- |
+| `api` | `/score`, `/sante`, `/metrics`, et les pages des CSM | `http://127.0.0.1:8000/liste`, `/docs` |
+| `planificateur` | appelle chaque jour `churn-cycle`, qui ne traite que les fichiers en attente | — |
+| `pushgateway`, `prometheus` | reçoivent et collectent les métriques (historique de 400 jours) | non publiés |
+| `grafana` | tableau de bord de l'exploitation (Prometheus déjà branché) | `http://127.0.0.1:3000` |
+| `cycle` | un cycle à la demande, profil `manuel` | — |
+
+**Déposer un export** : un fichier `clients_AAAA-MM-JJ.csv` dans le volume `entree`, au format du
+fichier source. Le planificateur le traite au passage suivant ; pour ne pas attendre :
+
+```powershell
+docker compose cp data/bronze/churn_saas_echantillon.csv planificateur:/app/data/entree/clients_2025-02-15.csv
+docker compose run --rm cycle      # liste, lot préparé et rapport dans le volume `sorties`
+docker compose logs planificateur  # une ligne par passage : traité, refusé, rien à faire
+```
+
+Le cycle est **idempotent** : un fichier déjà traité (même date, même contenu) est ignoré ; un
+fichier refusé n'est pas retenté tant qu'il n'est pas remplacé ; un fichier déjà traité puis
+remplacé est un *conflit*, à trancher par `docker compose run --rm cycle churn-cycle --remplacer
+<fichier>`. **Changer de modèle** : régénérer les artefacts (`uv run churn-train --etape final`),
+relire la fiche, puis `docker compose build` — l'image est la version du modèle. L'entraînement et
+MLflow (journal d'expérimentation) restent hors de l'architecture.
+
+`docker compose down` arrête tout et conserve les volumes ; `docker compose down -v` les supprime.
+
 ## Stack
 
-pandas · numpy · scipy · scikit-learn · XGBoost · Optuna · SHAP · MLflow · matplotlib · seaborn · pyarrow · FastAPI — outillage dev : JupyterLab, pytest, ruff, mypy.
+pandas · numpy · scipy · scikit-learn · XGBoost · Optuna · SHAP · MLflow (journal d'expérimentation) · matplotlib · seaborn · pyarrow · FastAPI · Jinja2 · Prometheus · Grafana · Docker — outillage dev : JupyterLab, pytest, ruff, mypy.

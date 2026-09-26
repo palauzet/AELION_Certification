@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 # Racine du dépôt = deux niveaux au-dessus de ce fichier (src/saas_churn/).
@@ -64,6 +65,15 @@ PART_CAPACITE = 0.20
 # dure, reste la règle (8.6.4).
 RATIO_COUT: float | None = None
 
-# API de scoring (esquisse, C6).
-SERVE_HOST = "127.0.0.1"
+# API de scoring (esquisse, C6). Hors conteneur, l'API n'écoute que sur la machine locale ; dans un
+# conteneur elle doit écouter sur toutes les interfaces du conteneur (variable d'environnement),
+# les ports n'étant publiés que sur `127.0.0.1` de l'hôte (11).
+SERVE_HOST = os.environ.get("SAAS_CHURN_SERVE_HOST", "127.0.0.1")
 SERVE_PORT = 8000
+
+# Exploitation (11) : les exports mensuels du système d'information du client sont déposés ici, sous
+# le nom `clients_AAAA-MM-JJ.csv` (la date d'extraction est dans le nom).
+ENTREE_DIR = DATA_DIR / "entree"
+MOTIF_ENTREE = r"^clients_(\d{4}-\d{2}-\d{2})\.csv$"
+# Adresse de la Pushgateway (`hote:port`) où le cycle pousse ses métriques. `None` : aucune poussée.
+PUSHGATEWAY = os.environ.get("SAAS_CHURN_PUSHGATEWAY") or None

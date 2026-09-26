@@ -1,0 +1,19 @@
+# Ne pas envoyer au démon Docker ce que l'image n'utilise pas (et jamais de secret)
+.venv
+.git
+.env
+notebooks
+reports
+tests
+tools
+artifacts
+data/silver
+data/gold
+data/scores
+data/entree
+data/bronze/churn_saas_*.csv
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.pyc

@@ -257,41 +257,15 @@ class Suivi:
 
 
 @contextmanager
-def suivre(
-    nom: str,
-    parametres: Mapping[str, object] | None = None,
-    actif: bool = True,
-    imbrique: bool = False,
-) -> Generator[Suivi]:
-    """Enveloppe MLflow (un run) et CodeCarbon (le coût de ce run), en un seul endroit.
+def mesurer(suivi: Suivi | None = None) -> Generator[Suivi]:
+    """Durée et énergie d'un bloc, avec CodeCarbon — sans MLflow.
 
-    Robuste par construction : une base de suivi absente, verrouillée, ou l'outil de mesure
-    indisponible sur la machine, n'interrompent pas le calcul — seulement un avertissement. Le
-    suivi s'efface devant le calcul, jamais l'inverse.
-
-    `imbrique=True` : run enfant d'un run déjà ouvert (un essai de réglage sous l'étude qui le
-    contient) — MLflow refuse un run imbriqué hors d'un run actif, d'où le repli automatique.
+    C'est ce que l'exploitation utilise pour mesurer un cycle mensuel (11) : MLflow est le journal
+    d'expérimentation du projet, non un outil de production. `suivre()` s'appuie sur cette
+    fonction. La mesure d'empreinte s'efface devant le calcul, jamais l'inverse : un outil
+    indisponible sur la machine n'interrompt rien, il produit un avertissement.
     """
-    suivi = Suivi()
-    if not actif:
-        yield suivi
-        return
-
-    run_mlflow = None
-    try:
-        import mlflow
-
-        mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
-        mlflow.set_experiment(config.MLFLOW_EXPERIMENT)
-        imbrique_effectif = imbrique and mlflow.active_run() is not None
-        run_mlflow = mlflow.start_run(run_name=nom, nested=imbrique_effectif)
-        suivi.run_id = run_mlflow.info.run_id
-        if parametres:
-            mlflow.log_params({cle: str(valeur) for cle, valeur in parametres.items()})
-    except Exception as erreur:  # noqa: BLE001 — le suivi ne doit jamais faire échouer le calcul
-        warnings.warn(f"suivi MLflow indisponible : {erreur}", stacklevel=2)
-        run_mlflow = None
-
+    suivi = suivi if suivi is not None else Suivi()
     tracker = None
     try:
         # codecarbon fixe son niveau de log à l'import du module (`external/logger.py`, lu depuis
@@ -328,11 +302,53 @@ def suivre(
                 mesure["emissions_kg_co2eq"] = float(donnees.emissions) if donnees else 0.0
             except Exception as erreur:  # noqa: BLE001
                 warnings.warn(f"arrêt de la mesure d'empreinte en échec : {erreur}", stacklevel=2)
+
+
+@contextmanager
+def suivre(
+    nom: str,
+    parametres: Mapping[str, object] | None = None,
+    actif: bool = True,
+    imbrique: bool = False,
+) -> Generator[Suivi]:
+    """Enveloppe MLflow (un run) et CodeCarbon (le coût de ce run), en un seul endroit.
+
+    Robuste par construction : une base de suivi absente, verrouillée, ou l'outil de mesure
+    indisponible sur la machine, n'interrompent pas le calcul — seulement un avertissement. Le
+    suivi s'efface devant le calcul, jamais l'inverse.
+
+    `imbrique=True` : run enfant d'un run déjà ouvert (un essai de réglage sous l'étude qui le
+    contient) — MLflow refuse un run imbriqué hors d'un run actif, d'où le repli automatique.
+    """
+    suivi = Suivi()
+    if not actif:
+        yield suivi
+        return
+
+    run_mlflow = None
+    try:
+        import mlflow
+
+        mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
+        mlflow.set_experiment(config.MLFLOW_EXPERIMENT)
+        imbrique_effectif = imbrique and mlflow.active_run() is not None
+        run_mlflow = mlflow.start_run(run_name=nom, nested=imbrique_effectif)
+        suivi.run_id = run_mlflow.info.run_id
+        if parametres:
+            mlflow.log_params({cle: str(valeur) for cle, valeur in parametres.items()})
+    except Exception as erreur:  # noqa: BLE001 — le suivi ne doit jamais faire échouer le calcul
+        warnings.warn(f"suivi MLflow indisponible : {erreur}", stacklevel=2)
+        run_mlflow = None
+
+    try:
+        with mesurer(suivi):
+            yield suivi
+    finally:
         if run_mlflow is not None:
             try:
                 import mlflow
 
-                mlflow.log_metrics(mesure)
+                mlflow.log_metrics(suivi.mesure)
                 mlflow.end_run()
             except Exception as erreur:  # noqa: BLE001
                 warnings.warn(f"clôture du suivi MLflow en échec : {erreur}", stacklevel=2)

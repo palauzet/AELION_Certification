@@ -23,6 +23,11 @@ models/*.pkl
 data/scores/*
 !data/scores/.gitkeep
 
+# Exports mensuels déposés par le client, et secrets du déploiement
+data/entree/*
+!data/entree/.gitkeep
+.env
+
 # Artefacts de runs (MLflow / Optuna) — régénérables
 artifacts/*
 !artifacts/.gitkeep

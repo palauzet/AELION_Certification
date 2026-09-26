@@ -1,0 +1,17 @@
+# Prometheus (11.8) : deux sources.
+#  - la Pushgateway, où le cycle mensuel pousse ses métriques en fin d'exécution (il dure quelques
+#    secondes : Prometheus, qui collecte à intervalle régulier, ne le verrait pas) ;
+#  - l'API, qui tourne en continu et expose /metrics.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: pushgateway
+    honor_labels: true # garder l'étiquette job="cycle_mensuel" posée par le cycle
+    static_configs:
+      - targets: ["pushgateway:9091"]
+
+  - job_name: api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8000"]

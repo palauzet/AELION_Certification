@@ -1,11 +1,15 @@
 """Esquisse d'API de scoring FastAPI — C6 (10.5).
 
 Le scoring est mensuel et par lot (2.1, `scoring.scorer_lot`) : cette API ne le remplace pas, elle
-sert la consultation **à la demande** de la fiche d'un compte. Deux points d'entrée :
+sert la consultation **à la demande** de la fiche d'un compte. Quatre points d'entrée, deux pour
+les outils, deux pour les personnes :
 
 - `GET /sante` : version du modèle servi et de scikit-learn, nombre de colonnes attendues ;
 - `POST /score` : un compte au **format du CSV source** (chaînes brutes, formats hétérogènes
-  compris) et la date d'extraction.
+  compris) et la date d'extraction ;
+- `GET /liste` et `GET /compte/{client_id}` (11.5) : la liste du mois et la fiche d'un compte, pour
+  les CSM, avec les raisons du score ;
+- `GET /metrics` : les métriques de l'API au format Prometheus (11.8).
 
 **Pas de décision « à contacter ».** La règle d'exploitation de 9.8 est un rang, une notion de
 lot : un compte isolé n'a pas de rang. L'API rend la probabilité, le centile du compte dans la
@@ -24,18 +28,22 @@ des accès, écoute sur `127.0.0.1` seulement.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import sklearn
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
 from saas_churn import config
 from saas_churn.data import loaders, preparation
-from saas_churn.serving import model, scoring
+from saas_churn.serving import metriques, model, presentation, scoring
 
 
 class Compte(BaseModel):
@@ -109,13 +117,31 @@ class Service:
         return cls(model.charger_tous(), loaders.charger_plans())
 
 
-def creer_app(service: Service | None = None) -> FastAPI:
-    """Fabrique l'application. Sans `service`, les modèles sont chargés à la première requête."""
+def creer_app(service: Service | None = None, sorties: Path | None = None) -> FastAPI:
+    """Fabrique l'application. Sans `service`, les modèles sont chargés à la première requête.
+
+    `sorties` : le dossier où le cycle écrit ses listes (par défaut `config.SCORES_DIR`), lu par les
+    pages `/liste` et `/compte/{client_id}`.
+    """
+    dossier_sorties = sorties if sorties is not None else config.SCORES_DIR
     app = FastAPI(
         title="Scoring de résiliation — esquisse",
         description=__doc__,
         version="0.1.0",
     )
+
+    @app.middleware("http")
+    async def instrumenter(requete: Request, suite: Any) -> Response:
+        """Compte les requêtes et mesure leur durée, par **modèle de chemin**
+        (`/compte/{client_id}`, jamais le chemin reçu) : aucun identifiant de compte ne devient
+        une étiquette."""
+        debut = time.perf_counter()
+        reponse: Response = await suite(requete)
+        route = requete.scope.get("route")
+        point = getattr(route, "path", "inconnu")
+        if point != "/metrics":
+            metriques.enregistrer_requete(point, reponse.status_code, time.perf_counter() - debut)
+        return reponse
 
     def obtenir_service() -> Service:
         if service is not None:
@@ -132,6 +158,23 @@ def creer_app(service: Service | None = None) -> FastAPI:
             "scikit_learn": sklearn.__version__,
             "colonnes_attendues": len(s.modeles.churn.colonnes),
         }
+
+    @app.get("/metrics", include_in_schema=False)
+    def exposer_metriques() -> Response:
+        return Response(generate_latest(metriques.REGISTRE_API), media_type=CONTENT_TYPE_LATEST)
+
+    @app.get("/liste", response_class=HTMLResponse)
+    def liste(tous: bool = False) -> str:
+        """La liste la plus récente : les comptes à contacter (`?tous=1` : tous les comptes)."""
+        return presentation.page_liste(dossier_sorties, tous)
+
+    @app.get("/compte/{client_id}", response_class=HTMLResponse)
+    def compte(client_id: str, s: Service = Depends(obtenir_service)) -> str:
+        """La fiche d'un compte de la liste la plus récente, avec toutes ses contributions."""
+        page = presentation.page_compte(dossier_sorties, s.modeles, client_id)
+        if page is None:
+            raise HTTPException(status_code=404, detail=f"compte {client_id!r} absent de la liste")
+        return page
 
     @app.post("/score", response_model=Reponse)
     def score(requete: Requete, s: Service = Depends(obtenir_service)) -> Reponse:

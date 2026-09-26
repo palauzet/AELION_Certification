@@ -585,3 +585,21 @@ def test_la_validation_croisee_mesure_le_rappel_a_la_capacite_retenue() -> None:
     """Sans quoi la confrontation au test (9.9) n'aurait rien en face de `rappel_<part>`."""
     assert evaluation.cle_rappel(config.PART_CAPACITE) in evaluation.METRIQUES_METIER
     assert 0 < config.PART_CAPACITE <= 1
+
+
+def test_mesurer_donne_la_duree_sans_ouvrir_de_run_mlflow(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`mesurer` est la mesure d'un cycle d'exploitation : durée (et énergie si disponible), et
+    surtout aucun run MLflow, journal d'expérimentation qui n'a pas sa place en production."""
+    import mlflow
+
+    base = tmp_path / "m.db"
+    monkeypatch.setattr(config, "MLFLOW_TRACKING_URI", f"sqlite:///{base.as_posix()}")
+    avant = mlflow.active_run()
+    with evaluation.mesurer() as suivi:
+        _ = sum(range(1000))
+    assert suivi.mesure["duree_s"] >= 0
+    assert suivi.run_id is None
+    assert mlflow.active_run() is avant
+    assert not (tmp_path / "m.db").exists()

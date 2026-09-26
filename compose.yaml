@@ -1,0 +1,96 @@
+# Architecture cible (11.3) : un hôte unique, sans redondance, un conteneur par rôle.
+#   api            l'API et les pages pour les CSM, /metrics
+#   planificateur  appelle le cycle chaque jour ; ne produit qu'une liste par mois (idempotent)
+#   pushgateway    reçoit les métriques du cycle, qui dure trop peu pour être collecté
+#   prometheus     collecte la Pushgateway et l'API (historique de 400 jours)
+#   grafana        tableau de bord de l'exploitation
+#   cycle          un cycle à la demande : docker compose run --rm cycle   (profil « manuel »)
+# Seuls l'API (8000) et Grafana (3000) sont publiés, et uniquement sur 127.0.0.1 de l'hôte.
+name: churn
+
+x-applicatif: &applicatif
+  image: churn-scoring:local
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *applicatif
+    build: .
+    command: ["churn-serve"]
+    environment:
+      SAAS_CHURN_SERVE_HOST: 0.0.0.0 # nécessaire dans le conteneur ; le port n'est publié qu'en local
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - sorties:/app/data/scores:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/sante', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  planificateur:
+    <<: *applicatif
+    command: ["churn-planificateur"]
+    environment:
+      SAAS_CHURN_PUSHGATEWAY: pushgateway:9091
+    volumes:
+      - entree:/app/data/entree
+      - sorties:/app/data/scores
+    depends_on:
+      - pushgateway
+
+  cycle:
+    image: churn-scoring:local
+    profiles: ["manuel"]
+    command: ["churn-cycle"]
+    environment:
+      SAAS_CHURN_PUSHGATEWAY: pushgateway:9091
+    volumes:
+      - entree:/app/data/entree
+      - sorties:/app/data/scores
+    depends_on:
+      - pushgateway
+
+  pushgateway:
+    image: prom/pushgateway:v1.11.1
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=400d # la valeur par défaut (15 jours) effacerait l'historique entre deux cycles mensuels
+    volumes:
+      - ./deploiement/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    depends_on:
+      - pushgateway
+      - api
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    environment:
+      # Obligatoire : à définir dans `.env` (voir `.env.example`). Aucun mot de passe dans le dépôt.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?définir GRAFANA_ADMIN_PASSWORD dans .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "true" # lecture seule, pour la démonstration ; port local uniquement
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploiement/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploiement/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  entree:
+  sorties:
+  prometheus:
+  grafana:

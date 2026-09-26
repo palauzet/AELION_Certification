@@ -2535,6 +2535,7 @@ source = { editable = "." }
 dependencies = [
     { name = "codecarbon" },
     { name = "fastapi" },
+    { name = "jinja2" },
     { name = "joblib" },
     { name = "matplotlib" },
     { name = "mlflow" },
@@ -2542,6 +2543,7 @@ dependencies = [
     { name = "numpy" },
     { name = "optuna" },
     { name = "pandas" },
+    { name = "prometheus-client" },
     { name = "pyarrow" },
     { name = "python-dotenv" },
     { name = "scikit-learn" },
@@ -2568,6 +2570,7 @@ dev = [
 requires-dist = [
     { name = "codecarbon", specifier = ">=3.0" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "jinja2", specifier = ">=3.1" },
     { name = "joblib", specifier = ">=1.5" },
     { name = "matplotlib", specifier = ">=3.9" },
     { name = "mlflow", specifier = ">=2.15" },
@@ -2575,6 +2578,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.1" },
     { name = "optuna", specifier = ">=4.0" },
     { name = "pandas", specifier = ">=2.2" },
+    { name = "prometheus-client", specifier = ">=0.20" },
     { name = "pyarrow", specifier = ">=17.0" },
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "scikit-learn", specifier = ">=1.5" },

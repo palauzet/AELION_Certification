@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{% block titre %}Comptes à risque{% endblock %}</title>
+<style>
+  :root {
+    --encre: #0b0b0b; --encre-2: #52514e; --grille: #e1e0d9; --fond: #fcfcfb;
+    --hausse: #e34948; --baisse: #2a78d6; color-scheme: light;
+  }
+  body { margin: 0 auto; max-width: 68rem; padding: 1.5rem 1rem 3rem; background: var(--fond);
+         color: var(--encre); font: 16px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  .meta { color: var(--encre-2); margin: 0 0 1rem; }
+  .avertissement { border-left: 3px solid var(--encre-2); padding: .25rem .75rem; margin: 1rem 0;
+                   color: var(--encre-2); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--grille);
+           vertical-align: top; }
+  th { font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  a { color: var(--baisse); }
+  .ligne { display: grid; grid-template-columns: minmax(12rem, 22rem) 1fr 5rem 6rem;
+           gap: .5rem; align-items: center; padding: .2rem 0; border-bottom: 1px solid var(--grille); }
+  .piste { height: .7rem; }
+  .barre { display: block; height: 100%; border-radius: 0 3px 3px 0; }
+  .barre.hausse { background: var(--hausse); }
+  .barre.baisse { background: var(--baisse); }
+  .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .effet { color: var(--encre-2); }
+  @media (max-width: 40rem) { .ligne { grid-template-columns: 1fr 4rem 5rem; } .piste { display: none; } }
+</style>
+</head>
+<body>
+{% block contenu %}{% endblock %}
+<p class="avertissement">Les raisons sont ce que le modèle a retenu, non des causes : ce sont des
+pistes de conversation avec le client. La décision de contacter un compte revient au CSM.</p>
+</body>
+</html>

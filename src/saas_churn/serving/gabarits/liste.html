@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titre %}Liste du {{ date }}{% endblock %}
+{% block contenu %}
+<h1>Liste des comptes du {{ date }}</h1>
+<p class="meta">{{ n_a_contacter }} comptes à contacter sur {{ n_comptes }} · modèle {{ version }} ·
+{% if tous %}<a href="/liste">n'afficher que les comptes à contacter</a>{% else %}<a href="/liste?tous=1">afficher tous les comptes</a>{% endif %}</p>
+<table>
+  <thead>
+    <tr>
+      <th class="num">Rang</th><th>Compte</th><th class="num">Probabilité</th>
+      <th class="num">Centile</th><th>Raisons</th><th class="num">Valeur vie client estimée</th>
+      {% if tous %}<th>À contacter</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for l in lignes %}
+    <tr>
+      <td class="num">{{ l.rang }}</td>
+      <td><a href="/compte/{{ l.client_id | urlencode }}">{{ l.client_id }}</a></td>
+      <td class="num">{{ l.probabilite | pourcentage }}</td>
+      <td class="num">{{ l.centile_reference | decimal }}</td>
+      <td>{% for r in (l.raison_1, l.raison_2, l.raison_3) if r %}{{ r }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td class="num">{{ l.valeur_vie_client_estimee | euros }}</td>
+      {% if tous %}<td>{{ "oui" if l.a_contacter else "non" }}</td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
