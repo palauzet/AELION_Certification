@@ -16,7 +16,7 @@
   {% for l in lignes %}
     <tr>
       <td class="num">{{ l.rang }}</td>
-      <td><a href="/compte/{{ l.client_id | urlencode }}">{{ l.client_id }}</a></td>
+      <td class="compte"><a href="/compte/{{ l.client_id | urlencode }}">{{ l.client_id }}</a></td>
       <td class="num">{{ l.probabilite | pourcentage }}</td>
       <td class="num">{{ l.centile_reference | decimal }}</td>
       <td>{% for r in (l.raison_1, l.raison_2, l.raison_3) if r %}{{ r }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>

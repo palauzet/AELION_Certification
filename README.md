@@ -116,6 +116,7 @@ supervisent.
 ```powershell
 Copy-Item .env.example .env        # puis choisir GRAFANA_ADMIN_PASSWORD dans .env (jamais versionné)
 docker compose build               # construit l'image applicative
+docker tag churn-scoring:local churn-scoring:<version>   # la version du modèle (voir /sante)
 docker compose up -d               # api, planificateur, pushgateway, prometheus, grafana
 ```
 
@@ -140,8 +141,17 @@ Le cycle est **idempotent** : un fichier déjà traité (même date, même conte
 fichier refusé n'est pas retenté tant qu'il n'est pas remplacé ; un fichier déjà traité puis
 remplacé est un *conflit*, à trancher par `docker compose run --rm cycle churn-cycle --remplacer
 <fichier>`. **Changer de modèle** : régénérer les artefacts (`uv run churn-train --etape final`),
-relire la fiche, puis `docker compose build` — l'image est la version du modèle. L'entraînement et
+relire la fiche, puis `docker compose build`, `docker tag churn-scoring:local
+churn-scoring:<version>` et `docker compose up -d` — l'image est la version du modèle.
+**Revenir en arrière** : `docker tag churn-scoring:<version précédente> churn-scoring:local`, puis
+`docker compose up -d`, qui recrée les conteneurs sur l'image précédente. `<version>` : les douze
+premiers caractères du SHA-256 du modèle, rendus par `/sante` (`version_modele`). L'entraînement et
 MLflow (journal d'expérimentation) restent hors de l'architecture.
+
+**En déploiement réel**, `entree` et `sorties` deviendraient des dossiers de l'hôte montés dans les
+conteneurs (répertoire local ou partage réseau), pour que l'export du système d'information y soit
+déposé et que l'import au CRM y lise la liste : un volume géré par Docker n'est pas accessible à un
+outil extérieur, d'où `docker compose cp` pour la démonstration.
 
 `docker compose down` arrête tout et conserve les volumes ; `docker compose down -v` les supprime.
 

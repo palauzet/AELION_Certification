@@ -424,7 +424,7 @@
     {
       "id": 9,
       "type": "bargauge",
-      "title": "Valeurs manquantes par colonne (dix plus élevées)",
+      "title": "Valeurs manquantes par colonne (les dix plus élevées, hors zéro)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -441,7 +441,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "topk(10, churn_cycle_taux_manquants)",
+          "expr": "topk(10, churn_cycle_taux_manquants > 0)",
           "refId": "A",
           "legendFormat": "{{colonne}}"
         }
