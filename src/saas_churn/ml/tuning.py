@@ -1,10 +1,13 @@
-"""Réglage à budget égal, par famille — pas encore l'optimisation (C5).
+"""Réglage des hyperparamètres : à budget égal par famille (8.5.3), puis approfondi (9.2) — C5.
 
 Comparer trois familles à leurs réglages par défaut ne compare pas des familles : cela compare des
 défauts, qui ne sont pas neutres (profondeur 6 et pas d'apprentissage 0,3 pour le boosting, `C=1`
 pour la régression). Ce module donne à chaque famille le même petit budget d'essais, sur des
 espaces de recherche resserrés et justifiés un par un — de quoi rendre la comparaison honnête, pas
 encore de quoi extraire la meilleure performance de la seule famille qui sera retenue ensuite.
+
+Ce réglage approfondi de la famille retenue (9.2) passe par les mêmes fonctions, avec un espace
+élargi (`ESPACES_APPROFONDIS`) et une évaluation sur des plis répétés.
 """
 
 from __future__ import annotations

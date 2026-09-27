@@ -56,6 +56,7 @@ LATENCE = Histogram(
 
 
 def enregistrer_requete(point_dentree: str, statut: int, duree_s: float) -> None:
+    """Compte une requête de l'API et observe sa durée, par modèle de chemin et par statut."""
     REQUETES.labels(point_dentree=point_dentree, statut=str(statut)).inc()
     LATENCE.labels(point_dentree=point_dentree).observe(duree_s)
 

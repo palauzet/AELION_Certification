@@ -55,18 +55,22 @@ def date_du_fichier(chemin: Path) -> str | None:
 
 
 def chemin_rapport(sorties: Path, date: str) -> Path:
+    """Chemin du rapport d'agrégats du cycle pour une date d'extraction."""
     return sorties / f"rapport_{date}.json"
 
 
 def chemin_liste(sorties: Path, date: str) -> Path:
+    """Chemin de la liste des CSM pour une date d'extraction."""
     return sorties / f"liste_csm_{date}.csv"
 
 
 def chemin_lot(sorties: Path, date: str) -> Path:
+    """Chemin du lot préparé, conservé pour recalculer les fiches des comptes."""
     return sorties / f"lot_{date}.parquet"
 
 
 def lire_rapport(sorties: Path, date: str) -> dict[str, Any] | None:
+    """Le rapport du cycle pour une date, ou `None` si aucun cycle ne l'a produit."""
     chemin = chemin_rapport(sorties, date)
     return json.loads(chemin.read_text(encoding="utf-8")) if chemin.exists() else None
 

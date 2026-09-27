@@ -131,6 +131,7 @@ def ecrire_fiche(
 
 
 def lire_fiche(chemin: Path | None = None) -> dict[str, Any]:
+    """La fiche des modèles (versions, empreintes, configuration), lue sur disque."""
     chemin = chemin if chemin is not None else config.FICHE_MODELES
     return json.loads(chemin.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
 
@@ -208,6 +209,7 @@ class Modeles:
 def charger_tous(
     chemins: dict[str, Path] | None = None, chemin_fiche: Path | None = None
 ) -> Modeles:
+    """Charge les deux modèles, résiliation et valeur vie client, chacun vérifié contre la fiche."""
     chemins = chemins or {}
     return Modeles(
         churn=charger("churn", chemins.get("churn"), chemin_fiche),

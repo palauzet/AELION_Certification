@@ -50,6 +50,7 @@ def passage(entree: Path, sorties: Path, part: float) -> None:
 def boucle(
     intervalle_s: float, entree: Path, sorties: Path, part: float, une_fois: bool = False
 ) -> None:
+    """Appelle le cycle à intervalle régulier jusqu'à un signal d'arrêt, ou une seule fois."""
     arret = threading.Event()
     if threading.current_thread() is threading.main_thread():
         for signal_arret in (signal.SIGTERM, signal.SIGINT):

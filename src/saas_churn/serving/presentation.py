@@ -61,6 +61,7 @@ def derniere_date(sorties: Path) -> str | None:
 
 
 def charger_liste(sorties: Path, date: str) -> pd.DataFrame:
+    """La liste des CSM d'une date, les identifiants lus en texte."""
     return pd.read_csv(cycle.chemin_liste(sorties, date), dtype={"client_id": str})
 
 
