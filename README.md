@@ -123,7 +123,7 @@ docker compose up -d               # api, planificateur, pushgateway, prometheus
 | Service | Rôle | Adresse (sur `127.0.0.1` de l'hôte uniquement) |
 | --- | --- | --- |
 | `api` | `/score`, `/sante`, `/metrics`, et les pages des CSM | `http://127.0.0.1:8000/liste`, `/docs` |
-| `planificateur` | appelle chaque jour `churn-cycle`, qui ne traite que les fichiers en attente | — |
+| `planificateur` | appelle `churn-cycle` à son démarrage puis toutes les 24 h (pas à heure fixe) ; seuls les fichiers en attente sont traités | — |
 | `pushgateway`, `prometheus` | reçoivent et collectent les métriques (historique de 400 jours) | non publiés |
 | `grafana` | tableau de bord de l'exploitation (Prometheus déjà branché) | `http://127.0.0.1:3000` |
 | `cycle` | un cycle à la demande, profil `manuel` | — |
@@ -140,7 +140,7 @@ docker compose logs planificateur  # une ligne par passage : traité, refusé, r
 Le cycle est **idempotent** : un fichier déjà traité (même date, même contenu) est ignoré ; un
 fichier refusé n'est pas retenté tant qu'il n'est pas remplacé ; un fichier déjà traité puis
 remplacé est un *conflit*, à trancher par `docker compose run --rm cycle churn-cycle --remplacer
-<fichier>`. **Changer de modèle** : régénérer les artefacts (`uv run churn-train --etape final`),
+/app/data/entree/clients_AAAA-MM-JJ.csv` (chemin **dans le conteneur**). **Changer de modèle** : régénérer les artefacts (`uv run churn-train --etape final`),
 relire la fiche, puis `docker compose build`, `docker tag churn-scoring:local
 churn-scoring:<version>` et `docker compose up -d` — l'image est la version du modèle.
 **Revenir en arrière** : `docker tag churn-scoring:<version précédente> churn-scoring:local`, puis
@@ -154,6 +154,8 @@ déposé et que l'import au CRM y lise la liste : un volume géré par Docker n'
 outil extérieur, d'où `docker compose cp` pour la démonstration.
 
 `docker compose down` arrête tout et conserve les volumes ; `docker compose down -v` les supprime.
+**À sauvegarder** : le volume `sorties` (listes livrées, lots préparés, rapports) ; `prometheus` et
+`grafana` pour garder l'historique de supervision ; `entree` se reconstitue à partir des exports.
 
 ## Stack
 
