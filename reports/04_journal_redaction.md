@@ -65,7 +65,7 @@
 
 - **Principe** : retirer du journal d'exploitation les entrées qui ne concernent pas l'exploitation, puis les reporter dans un journal à part.
 - **Action** : `03_journal_exploitation.md` ne garde que les sections 10, 11 et 13, et, des deux entrées d'arbitrage, leur partie exploitation (conflit du cycle en 11.4, README de la section 11). Les autres entrées sont reprises ici, texte inchangé, y compris les deux dernières, jamais commitées (retrait des cellules vides, reformulation du principe des règles). L'introduction de `03` renvoie à ce journal.
-- **Commit** : non commité.
+- **Commit** : `b78a824`.
 
 ## 2026-09-29 — Lexique : tableau technique scindé
 
@@ -73,10 +73,10 @@
 - **Notebook** (cellule `5884700a` seule) : six tableaux, chacun sous un titre `####` suivi d'une phrase de présentation : Termes métier (13), Analyse statistique (22), Construction du modèle (51), Exploitation et suivi du modèle (32), Divers (20 : outils, formats, organisation du projet), Termes réglementaires (17). Les étiquettes en gras « **Termes …** — … » des anciens tableaux deviennent ces titres. Introduction du lexique mise à jour. Aucune définition modifiée, aucun terme ajouté ni retiré.
 - **Outil** : `tools/generer_sommaire.py` liste désormais les titres `####` des sous-sections nommées dans `DETAILLEES` (le seul lexique), au troisième niveau du sommaire, avec des ancres `sec-15-lexique-…`. Les autres `####` du notebook restent hors sommaire, comme avant.
 - **Vérification** : les 155 entrées du lexique identiques, ligne à ligne, avant et après ; chaque tableau trié ; seules `5884700a` et `toc-sommaire` changent ; sommaire régénéré deux fois à l'identique (124 ancres, aucun orphelin, 6 entrées de détail) ; `nbformat.validate`, `ruff` (notebook compris), `mypy` sans erreur.
-- **Commit** : non commité.
+- **Commit** : `b78a824`.
 
 ## 2026-09-29 — Notebook : passe de correction orthographique
 
 - **Action** : relecture sans modification du code, correction orthographique, corrections mineure de style et de présentation
 - **Vérification** (`verif_vulga.py`, `HEAD` contre le notebook retouché) : aucun chiffre perdu ni ajouté, aucun renvoi numéroté perdu, titres et ancres inchangés.
-- **Commit** : non commité.
+- **Commit** : `b78a824`.
