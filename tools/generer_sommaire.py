@@ -2,7 +2,9 @@
 
 Le sommaire est de niveau 2 : les sections (`## n. Titre`) et leurs
 sous-sections (`### n.m Titre`). Les sous-sous-sections (`#### n.m.p`) sont
-volontairement exclues — à cette profondeur la table reproduirait le document.
+volontairement exclues — à cette profondeur la table reproduirait le document —,
+sauf dans les sous-sections listées dans `DETAILLEES` (le lexique : ses tableaux
+sont des points d'entrée pour le lecteur).
 
 Le script pose une ancre HTML explicite (`<a id="sec-4-6"></a>`) devant chaque
 titre plutôt que de s'appuyer sur les ancres auto-générées : celles-ci sont
@@ -29,6 +31,7 @@ sys.stdout.reconfigure(encoding="utf-8")  # accents lisibles sur console Windows
 NOTEBOOK = Path(__file__).resolve().parent.parent / "notebooks" / "churn_saas_certification.ipynb"
 ID_SOMMAIRE = "toc-sommaire"
 ANCRE = re.compile(r'^<a id="sec-[^"]*"></a>\n\n', re.M)
+DETAILLEES = {"sec-15-lexique"}  # sous-sections dont les titres #### entrent au sommaire
 
 
 def slug(texte):
@@ -50,6 +53,7 @@ def poser_ancres(nb):
     """Insère une ancre devant chaque titre et retourne les entrées du sommaire."""
     entrees = []
     section = None
+    parent = None
     for cellule in nb["cells"]:
         if cellule["cell_type"] != "markdown":
             continue
@@ -57,10 +61,12 @@ def poser_ancres(nb):
         for ligne in "".join(cellule["source"]).split("\n"):
             titre_section = re.match(r"^## (\d+)\. (.+)$", ligne)
             sous_section = re.match(r"^### (?:(\d+)\.(\d+) )?(.+)$", ligne)
+            detail = re.match(r"^#### (.+)$", ligne)
             if titre_section:
                 section = titre_section.group(1)
                 ancre = f"sec-{section}"
                 entrees.append((1, ancre, f"{section}. {titre_section.group(2)}"))
+                parent = None
             elif sous_section and section:
                 if sous_section.group(1):
                     ancre = f"sec-{sous_section.group(1)}-{sous_section.group(2)}"
@@ -71,6 +77,10 @@ def poser_ancres(nb):
                     ancre = f"sec-{section}-{slug(sous_section.group(3))}"
                     libelle = sous_section.group(3)
                 entrees.append((2, ancre, libelle))
+                parent = ancre
+            elif detail and parent in DETAILLEES:
+                ancre = f"{parent}-{slug(detail.group(1))}"
+                entrees.append((3, ancre, detail.group(1)))
             else:
                 sortie.append(ligne)
                 continue
@@ -85,7 +95,7 @@ def construire(entrees):
     for niveau, ancre, libelle in entrees:
         # les crochets de « [C1] » casseraient la syntaxe du lien markdown
         libelle = libelle.replace("`", "").replace("[", "\\[").replace("]", "\\]")
-        indent = "" if niveau == 1 else "    "
+        indent = "    " * (niveau - 1)
         lignes.append(f"{indent}- [{libelle}](#{ancre})")
     return {
         "cell_type": "markdown",
@@ -119,7 +129,11 @@ def main():
 
     niveau1 = sum(1 for e in entrees if e[0] == 1)
     print(f"{NOTEBOOK.name} : {len(nb['cells'])} cellules")
-    print(f"sommaire : {niveau1} sections, {len(entrees) - niveau1} sous-sections")
+    niveau3 = sum(1 for e in entrees if e[0] == 3)
+    print(
+        f"sommaire : {niveau1} sections, {len(entrees) - niveau1 - niveau3} sous-sections, "
+        f"{niveau3} entrées de détail"
+    )
     print(f"ancres : {ancres} posées, {liens} liens, aucun orphelin")
 
 
