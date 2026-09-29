@@ -22,7 +22,7 @@
 
 ## 2026-09-27 — Section 14 : conclusion
 
-- **Plan** : celui du 2026-09-27 (Opus), appliqué dans la même session. Cellules markdown uniquement, aucun code, aucune exécution, aucun chiffre nouveau.
+- **Plan** : du 2026-09-27, décisions revues et validées par le rédacteur, appliqué dans la même session. Cellules markdown uniquement, aucun code, aucune exécution, aucun chiffre nouveau.
 - **Notebook** : 14.1 (le besoin de 2 et ce qui y répond, tableau ligne à ligne), 14.2 (ce qui est établi, cinq points avec leurs chiffres repris ; ce qui ne l'est pas), 14.3 (sept recommandations classées, métier, données, exploitation, avec qui et quand ; la validation de la capacité et du ratio de coût en premier), 14.4 (tableau C1 à C9 : attendu de la grille recopié de `PROJECT.md`, sous-parties, preuve principale), puis le mot de la fin. Cellules `mod-14-*`, insérées après le titre de la section.
 - **Un écart au plan** : le plan situait l'exclusion de la fuite en 7.4 ; elle est en 7.5 (« Exclusions par cas d'usage »), et c'est 7.5 qui est citée.
 - **Vérification** : `nbformat.validate` (325 cellules) ; sommaire (96 sous-sections, 111 ancres, aucun orphelin) ; `ruff` sans erreur ; comparaison contre `HEAD` : seule `toc-sommaire` change parmi les 320 cellules existantes, aucune sortie de code ; chaque chiffre de 14 retrouvé dans une sortie ou un texte antérieur ; les neuf attendus identiques à la grille ; chaque sous-partie citée présente au sommaire ; aucun `☐`. Aucun terme nouveau au lexique. Aucun fichier de code touché, donc tests non relancés.
@@ -30,7 +30,7 @@
 
 ## 2026-09-27 — Section 1 : résumé exécutif
 
-- **Plan** : celui du 2026-09-27 (Opus). Cellules markdown uniquement, aucun chiffre nouveau, aucune exécution.
+- **Plan** : du 2026-09-27, décisions revues et validées par le rédacteur. Cellules markdown uniquement, aucun chiffre nouveau, aucune exécution.
 - **Notebook** : Contexte et Objectifs inchangés (arbitrage de l'utilisateur) ; seule la ligne provisoire « À rédiger… » est retirée de `ac18b70b`. La cellule de code vide qui suivait est remplacée par trois rubriques : **Approche** (cinq points, dans l'ordre du notebook), **Résultats clés** (tableau technique / métier, chiffres repris de 9.9 et 12), **Limites** (cinq points, avec la nuance « risque générique, non une probabilité à l'échéance » de 6.8, plutôt qu'une correction de Contexte), puis un renvoi aux recommandations de 14.3.
 - **Longueur** : la première version faisait 45 lignes de source, au-delà de la cible ; « Approche » a été resserrée à 41 lignes, soit environ 29 lignes de contenu hors ancres et titres.
 - **Vérification** : `nbformat.validate` (327 cellules) ; sommaire (99 sous-sections, 114 ancres, aucun orphelin ; Approche, Résultats clés et Limites sous la section 1) ; `ruff` sans erreur ; comparaison contre `HEAD` : seules `toc-sommaire` et `ac18b70b` changent (une ligne retirée), aucune sortie de code ; chaque chiffre retrouvé dans une sortie ou un texte antérieur ; chaque sous-partie citée existe.
@@ -69,7 +69,7 @@
 
 ## 2026-09-29 — Lexique : tableau technique scindé
 
-- **Constat** : le tableau des termes techniques (125 entrées) est illisible ; le scinder. Plan du 2026-09-29 (Opus) ; choix de l'utilisateur : quatre tableaux techniques plus un « Divers », et des titres `####` qui entrent au sommaire.
+- **Constat** : le tableau des termes techniques (125 entrées) est illisible ; le scinder. Plan du 2026-09-29, décisions revues et validées par le rédacteur : quatre tableaux techniques plus un « Divers », et des titres `####` qui entrent au sommaire.
 - **Notebook** (cellule `5884700a` seule) : six tableaux, chacun sous un titre `####` suivi d'une phrase de présentation : Termes métier (13), Analyse statistique (22), Construction du modèle (51), Exploitation et suivi du modèle (32), Divers (20 : outils, formats, organisation du projet), Termes réglementaires (17). Les étiquettes en gras « **Termes …** — … » des anciens tableaux deviennent ces titres. Introduction du lexique mise à jour. Aucune définition modifiée, aucun terme ajouté ni retiré.
 - **Outil** : `tools/generer_sommaire.py` liste désormais les titres `####` des sous-sections nommées dans `DETAILLEES` (le seul lexique), au troisième niveau du sommaire, avec des ancres `sec-15-lexique-…`. Les autres `####` du notebook restent hors sommaire, comme avant.
 - **Vérification** : les 155 entrées du lexique identiques, ligne à ligne, avant et après ; chaque tableau trié ; seules `5884700a` et `toc-sommaire` changent ; sommaire régénéré deux fois à l'identique (124 ancres, aucun orphelin, 6 entrées de détail) ; `nbformat.validate`, `ruff` (notebook compris), `mypy` sans erreur.
