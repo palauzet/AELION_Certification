@@ -55,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.11.21"
@@ -66,7 +68,16 @@ jobs:
           CANDIDAT: ${{ inputs.candidat || 'depot' }}
           # Bloquant sur une modification du dépôt ; informatif sur un lancement manuel.
           BLOQUANT: ${{ github.event_name != 'workflow_dispatch' && '--bloquant' || '' }}
-        run: uv run churn-evaluer --candidat "$CANDIDAT" $BLOQUANT
+          # Sur une pull request, le champion est le modèle de la branche de base, que la
+          # branche évaluée ne peut pas modifier.
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE" ]; then
+            git show "origin/$BASE:models/fiche_modeles.json" > "$RUNNER_TEMP/fiche_champion.json"
+            uv run churn-evaluer --candidat "$CANDIDAT" $BLOQUANT --fiche-champion "$RUNNER_TEMP/fiche_champion.json"
+          else
+            uv run churn-evaluer --candidat "$CANDIDAT" $BLOQUANT
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: porte-evaluation
@@ -85,28 +96,38 @@ jobs:
       - name: Étiquettes (version du modèle = 12 premiers caractères de son SHA-256)
         id: etiquettes
         run: |
-          version=$(python3 -c "import json; print(json.load(open('models/fiche_modeles.json'))['modeles']['churn']['sha256'][:12])")
+          # Le SHA-256 vient d'un fichier du dépôt : il est validé avant tout usage.
+          version=$(python3 -c "import json, re; v = json.load(open('models/fiche_modeles.json'))['modeles']['churn']['sha256']; assert re.fullmatch(r'[0-9a-f]{64}', v), 'SHA-256 invalide'; print(v[:12])")
           depot="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=$depot:modele-$version" >> "$GITHUB_OUTPUT"
           echo "revision=$depot:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - name: Construction
-        run: docker build -t "${{ steps.etiquettes.outputs.image }}" -t "${{ steps.etiquettes.outputs.revision }}" .
+        env:
+          IMAGE: ${{ steps.etiquettes.outputs.image }}
+          REVISION: ${{ steps.etiquettes.outputs.revision }}
+        run: docker build -t "$IMAGE" -t "$REVISION" .
       - name: Contrôle de l'image (empreinte, version de scikit-learn, contenu)
-        run: docker run --rm "${{ steps.etiquettes.outputs.image }}" python -c "from saas_churn.serving import model; m = model.charger_tous(); print('modèle servi', m.churn.version)"
+        env:
+          IMAGE: ${{ steps.etiquettes.outputs.image }}
+        run: docker run --rm "$IMAGE" python -c "from saas_churn.serving import model; m = model.charger_tous(); print('modèle servi', m.churn.version)"
       - name: Publication (étiquette v* seulement)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           JETON: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.etiquettes.outputs.image }}
         run: |
           echo "$JETON" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag "${{ steps.etiquettes.outputs.image }}" "ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}"
+          docker tag "$IMAGE" "ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}"
           docker push --all-tags "ghcr.io/${GITHUB_REPOSITORY,,}"
       - name: Résumé
+        env:
+          IMAGE: ${{ steps.etiquettes.outputs.image }}
+          REVISION: ${{ steps.etiquettes.outputs.revision }}
         run: |
           {
             echo "## Image"
-            echo "- \`${{ steps.etiquettes.outputs.image }}\` (version du modèle)"
-            echo "- \`${{ steps.etiquettes.outputs.revision }}\` (révision du code)"
+            echo "- \`$IMAGE\` (version du modèle)"
+            echo "- \`$REVISION\` (révision du code)"
             if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "- publiée : \`$GITHUB_REF_NAME\`"; else echo "- non publiée (pas d'étiquette v*)"; fi
           } >> "$GITHUB_STEP_SUMMARY"

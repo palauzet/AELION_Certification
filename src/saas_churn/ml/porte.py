@@ -229,6 +229,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
     analyseur.add_argument(
         "--destination", type=Path, default=config.ARTIFACTS_DIR / "porte_evaluation.json"
     )
+    analyseur.add_argument(
+        "--fiche-champion",
+        type=Path,
+        default=None,
+        help="fiche du modèle en place (sur une pull request : celle de la branche de base) ; "
+        "par défaut, la fiche du dépôt",
+    )
     options = analyseur.parse_args(arguments)
 
     # Le modèle servi doit se charger : empreinte, version de scikit-learn, contenu (10.2).
@@ -240,7 +247,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     )
     resultat = evaluer_candidat(
         candidat,
-        configuration_du_champion(),
+        configuration_du_champion(
+            json.loads(options.fiche_champion.read_text(encoding="utf-8"))
+            if options.fiche_champion
+            else None
+        ),
         pd.read_parquet(config.GOLD_CHURN),
         n_plis=options.n_plis,
         n_repetitions=options.n_repetitions,

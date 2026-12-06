@@ -83,3 +83,26 @@ def test_main_bloquant_sort_en_erreur_si_refuse(gold, tmp_path, monkeypatch) -> 
         ["--candidat", "boosting", "--bloquant", "--destination", str(destination)]
     ) == 1
     assert json.loads(destination.read_text(encoding="utf-8"))["verdict"] == "REFUSÉ"
+
+
+def test_main_lit_le_champion_dans_la_fiche_fournie(gold, tmp_path, monkeypatch) -> None:
+    fiche = json.loads((config.PROJECT_ROOT / "models" / "fiche_modeles.json").read_text("utf-8"))
+    fiche["modeles"]["churn"]["hyperparametres"] = {"C": 1.0}
+    chemin = tmp_path / "fiche_base.json"
+    chemin.write_text(json.dumps(fiche), encoding="utf-8")
+    vus = {}
+
+    def capter(candidat, champion, *_a, **_k):
+        vus["champion"] = champion
+        return {
+            "verdict": "INCHANGÉ", "raisons": ["test"], "candidat": candidat,
+            "champion": champion, "plis": "3 x 1", "n_comptes": 1, "precision_moyenne": {},
+            "candidat_egal_champion": True,
+            "ecart_contre_reference": {"ecart_moyen": 0, "borne_basse": 0, "borne_haute": 0},
+        }
+
+    monkeypatch.setattr(pd, "read_parquet", lambda *_a, **_k: gold)
+    monkeypatch.setattr(porte, "evaluer_candidat", capter)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    porte.main(["--fiche-champion", str(chemin), "--destination", str(tmp_path / "p.json")])
+    assert vus["champion"]["hyperparametres"] == {"C": 1.0}
