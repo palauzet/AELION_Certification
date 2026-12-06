@@ -49,3 +49,7 @@ notebooks/bac_a_sable/*.ipynb
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Générateur du support de soutenance et espace de travail du plan
+reports/soutenance/generateur_canary/node_modules/
+.superpowers/

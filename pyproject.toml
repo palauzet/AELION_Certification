@@ -37,6 +37,7 @@ churn-score   = "saas_churn.serving.scoring:main"
 churn-serve   = "saas_churn.serving.app:main"
 churn-cycle   = "saas_churn.serving.cycle:main"
 churn-planificateur = "saas_churn.serving.planificateur:main"
+churn-evaluer = "saas_churn.ml.porte:main"
 
 # À activer quand le module exposera un `main()`.
 # churn-explain = "saas_churn.ml.explain:main"

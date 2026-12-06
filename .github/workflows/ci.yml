@@ -1,0 +1,112 @@
+# Intégration et livraison continues (C6, C9).
+#   qualite     lint, types, tests : à chaque modification
+#   evaluation  porte champion / challenger de 13.4, sur les comptes d'entraînement
+#   image       image Docker étiquetée de la version du modèle ; publiée sur une étiquette v*
+# Lancement manuel : choisir le candidat (« boosting » met le challenger prêt en duel).
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      candidat:
+        description: "Candidat jugé contre le modèle servi"
+        type: choice
+        options: [depot, boosting]
+        default: depot
+
+permissions:
+  contents: read
+
+env:
+  DATE_EXTRACTION: "2025-02-15"
+  CODECARBON_LOG_LEVEL: error
+
+jobs:
+  qualite:
+    name: Lint, types, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.21"
+      - name: Dépendances (uv.lock, figé)
+        run: uv sync --frozen
+      - name: Lint (ruff)
+        run: uv run ruff check src tests
+      - name: Types (mypy)
+        run: uv run mypy
+      - name: Tables gold depuis bronze
+        run: |
+          uv run churn-prepare --sortie churn --date-extraction "$DATE_EXTRACTION"
+          uv run churn-prepare --sortie clv --date-extraction "$DATE_EXTRACTION"
+          uv run churn-prepare --sortie scoring --date-extraction "$DATE_EXTRACTION" --clients data/bronze/churn_saas_echantillon.csv
+      - name: Tests (pytest)
+        run: uv run pytest -q
+
+  evaluation:
+    name: Porte d'évaluation du modèle candidat
+    needs: qualite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.21"
+      - run: uv sync --frozen --no-dev
+      - name: Table gold depuis bronze
+        run: uv run churn-prepare --sortie churn --date-extraction "$DATE_EXTRACTION" --sans-manifeste
+      - name: Champion / challenger (13.4)
+        env:
+          CANDIDAT: ${{ inputs.candidat || 'depot' }}
+          # Bloquant sur une modification du dépôt ; informatif sur un lancement manuel.
+          BLOQUANT: ${{ github.event_name != 'workflow_dispatch' && '--bloquant' || '' }}
+        run: uv run churn-evaluer --candidat "$CANDIDAT" $BLOQUANT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: porte-evaluation
+          path: artifacts/porte_evaluation.json
+
+  image:
+    name: Image Docker
+    needs: evaluation
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Étiquettes (version du modèle = 12 premiers caractères de son SHA-256)
+        id: etiquettes
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('models/fiche_modeles.json'))['modeles']['churn']['sha256'][:12])")
+          depot="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=$depot:modele-$version" >> "$GITHUB_OUTPUT"
+          echo "revision=$depot:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Construction
+        run: docker build -t "${{ steps.etiquettes.outputs.image }}" -t "${{ steps.etiquettes.outputs.revision }}" .
+      - name: Contrôle de l'image (empreinte, version de scikit-learn, contenu)
+        run: docker run --rm "${{ steps.etiquettes.outputs.image }}" python -c "from saas_churn.serving import model; m = model.charger_tous(); print('modèle servi', m.churn.version)"
+      - name: Publication (étiquette v* seulement)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          JETON: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$JETON" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "${{ steps.etiquettes.outputs.image }}" "ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}"
+          docker push --all-tags "ghcr.io/${GITHUB_REPOSITORY,,}"
+      - name: Résumé
+        run: |
+          {
+            echo "## Image"
+            echo "- \`${{ steps.etiquettes.outputs.image }}\` (version du modèle)"
+            echo "- \`${{ steps.etiquettes.outputs.revision }}\` (révision du code)"
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "- publiée : \`$GITHUB_REF_NAME\`"; else echo "- non publiée (pas d'étiquette v*)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
